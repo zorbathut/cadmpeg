@@ -3246,7 +3246,19 @@ DR-481 tracks a Chamfer group with two bounded-face members and a nonempty trans
 
 **Conflict.** None.
 
-**Note.** A one-sided distance New Body scope with a `ProfileOffset` and no face or shape target group projects with an unresolved start face. The neutral feature retains the signed start offset and blind distance. The decoder reports `feature.extrude-start-face-unresolved`.
+**Note.** A one-sided distance New Body scope with a `ProfileOffset` and no face or shape target group projects with an unresolved start face. The neutral feature retains the stored start offset along the travel direction and the blind distance. The decoder reports `feature.extrude-start-face-unresolved` and, for a nonzero start offset, `feature.extrude-start-offset-direction-assumed`.
+
+### DR-1085. Start offset from an inclined or curved start face
+
+**Question.** Along which direction does a selected-face `Extrude` start apply its `ProfileOffset` when the start face is not planar, or when its normal is inclined to the travel direction?
+
+**Known.** `f3d.md` §3.1 "The reference-aware `Extrude` or `Extrusion` prologue" gives the `ProfileOffset` of a selected-face start as a signed distance along the outward normal of the start face. For a planar start face whose normal is parallel to the travel direction, the start plane is the face plane displaced by that distance along the outward normal. The decoder reads an inclined planar start face as the face plane offset by that distance along the outward normal, so the travel offset is the distance divided by the cosine between the unit outward normal and the unit travel direction. It reads every other start offset as the stored distance along the travel direction. Both readings report `feature.extrude-start-offset-direction-assumed`.
+
+**Need.** Saves of a one-sided distance New Body `Extrude` with a nonzero start offset From Object on a planar face inclined at 45 degrees to the travel direction, on the outer face of a cylinder, and on the inner wall of a hole, each with the result body extent recorded.
+
+**Conflict.** None.
+
+**Note.** None.
 
 ### DR-326. Extrude start face on another component's body
 
@@ -4314,16 +4326,6 @@ A compact Sketch-point termination of an Extrude is tracked in DR-480.
 **Need.** A mesh import saved by Fusion 2706.1.17, and a `MeshTessellate` feature saved by an earlier Fusion version.
 
 **Note.** The mesh graph requires a Scene node in that slot. The decoder gives up the `.paramesh` entries of such a design with `record.undecoded`.
-
-### DR-1079. Document body of a keyless pattern copy
-
-**Question.** Does the document list a pattern or Mirror copy body whose ASM body record stores no body key?
-
-**Known.** The active record stream of the `.smbh` member that the modern body map names holds the body record of the copy with ASM body key `-1`, its own lump and shell, and the faces of the copy. The terminal history state holds the slot. The modern body map stores no pair for the slot. The Body container lists more Body entities than the body map stores pairs. A copy body that the body map names stores a nonnegative ASM body key. A feature Mirror of a hidden New Body seed, and a feature Mirror whose New Body copy is coincident with the boss that its Join seed copy adds, each store the copy with a nonnegative key and a body-map pair, and the Fusion browser lists the copy as a body.
-
-**Need.** A save whose copy body stores key `-1`, with a Fusion readback of its body list. The forms above do not give that key, so the save needs another construction of the copy, for example a Mirror edited after a later feature or a design saved by an earlier Fusion version. Compare the body record keys, the body-map pairs, and the Body container entities with the bodies that the Fusion browser lists.
-
-**Note.** The decoder omits the body from the model and reports `feature.pattern-copy-body-omitted` (`f3d.md` "Each copy that a feature pattern or a feature Mirror makes").
 
 ### DR-1094. Default name of a construction feature
 
