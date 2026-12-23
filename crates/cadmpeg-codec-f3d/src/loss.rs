@@ -1329,6 +1329,8 @@ pub(crate) enum F3dLossCode {
     FeatureShellSlotOrderAssumed,
     /// `SurfaceTrim` group members without a decoded operand record project by group role.
     FeatureTrimMemberTypeAssumed,
+    /// The groups of a `BoundaryFill` scope that no read operand list names project as its tools.
+    FeatureBoundaryFillToolsAssumed,
     /// An Extrude bounded-face operand drops fallback faces that one recipe operand contradicts.
     FeatureFaceOperandFallbackContradicted,
     FeatureFaceOperandFallbackReplacedByRecipeEdge,
@@ -2554,6 +2556,7 @@ impl F3dLossCode {
             Self::FeatureShellSlotOrderAssumed => "feature.shell-slot-order-assumed",
             Self::FeatureShellPrefixFlagAssumed => "feature.shell-prefix-flag-assumed",
             Self::FeatureTrimMemberTypeAssumed => "feature.trim-member-type-assumed",
+            Self::FeatureBoundaryFillToolsAssumed => "feature.boundary-fill-tools-assumed",
             Self::FeatureExtrudeTargetDisputed => "feature.extrude-target-disputed",
             Self::FeatureFaceOperandFallbackReplacedByRecipeEdge => {
                 "feature.face-operand-fallback-replaced-by-recipe-edge"
@@ -3404,6 +3407,7 @@ impl F3dLossCode {
             | Self::FeatureShellSlotOrderAssumed
             | Self::FeatureShellPrefixFlagAssumed
             | Self::FeatureTrimMemberTypeAssumed
+            | Self::FeatureBoundaryFillToolsAssumed
             | Self::FeatureFaceOperandFallbackReplacedByRecipeEdge
             | Self::FeatureFaceOperandFallbackContradicted
             | Self::FeatureExtrudeTargetDisputed
@@ -4093,6 +4097,7 @@ impl F3dLossCode {
             | Self::FeatureShellSlotOrderAssumed
             | Self::FeatureShellPrefixFlagAssumed
             | Self::FeatureTrimMemberTypeAssumed
+            | Self::FeatureBoundaryFillToolsAssumed
             | Self::FeatureFaceOperandFallbackReplacedByRecipeEdge
             | Self::FeatureFaceOperandFallbackContradicted
             | Self::FeatureExtrudeTargetDisputed
@@ -4992,6 +4997,7 @@ mod tests {
                 "feature.shell-prefix-flag-assumed",
                 "feature.shell-slot-order-assumed",
                 "feature.trim-member-type-assumed",
+                "feature.boundary-fill-tools-assumed",
                 "feature.face-operand-fallback-contradicted",
                 "feature.face-operand-fallback-replaced-by-recipe-edge",
                 "feature.extrude-target-disputed",
