@@ -474,3 +474,160 @@ fn a_hole_thread_parameter_takes_no_place_in_the_list_of_its_hole() {
         crate::loss::F3dLossCode::ParameterOwnerUnresolvedOmitted.kind()
     );
 }
+
+/// The feature of a timeline item without a parameter scope owns each
+/// parameter whose owner record the item names.
+#[test]
+fn a_parameter_owner_that_an_unscoped_item_names_belongs_to_the_feature_of_the_item() {
+    use super::OwnerPlace;
+    use crate::design::parameters::Owner;
+    use crate::records::entity_header::DesignTimelineItemTail;
+    const ITEM: &str = "f3d:model:feature#item:215";
+    let stated = [
+        Parameter {
+            owner: Owner::Unresolved(216),
+            ..parameter("d1", None, "1.57 mm", "mm", 0.157)
+        },
+        Parameter {
+            owner: Owner::Unresolved(219),
+            ..parameter("d2", None, "2 mm", "mm", 0.2)
+        },
+    ];
+    let place = |key: &str, owner_index: u32| {
+        (
+            format!("{STREAM}:design-parameter#{key}"),
+            OwnerPlace {
+                list: (STREAM.to_owned(), 215),
+                ordinal: 0,
+                owner_index,
+                evaluated: cadmpeg_ir::scalar::FiniteReal::new(0.0).unwrap(),
+            },
+        )
+    };
+    let places = HashMap::from([place("d1", 216), place("d2", 219)]);
+    let timeline = crate::design_v11::tests::timeline(STREAM, 0, &[215])
+        .with_item_tails(vec![DesignTimelineItemTail {
+            record_index: 215,
+            flags: crate::records::feature::scope::DesignScopeTailFlags {
+                suppression: [false; 2],
+                unevaluated: false,
+                wide_state: None,
+                state_offset: 0,
+                no_result: false,
+                rolled_back: false,
+                no_result_offset: 0,
+                envelope_offset: None,
+            },
+            parameter_owner_record_indices: vec![216],
+        }])
+        .unwrap();
+    let items = BTreeMap::from([(FeatureId::mint(ITEM).unwrap(), (STREAM.to_owned(), 215))]);
+    let owned = super::with_item_owners(&stated, &places, &[timeline], items.iter());
+    assert_eq!(
+        owned[0].owner,
+        Owner::Feature(FeatureId::mint(ITEM).unwrap())
+    );
+    assert_eq!(owned[1].owner, Owner::Unresolved(219));
+    let mut losses = Vec::new();
+    let projected = super::project(
+        &owned,
+        &places,
+        &BTreeMap::from([(String::new(), crate::tree::file_root_id())]),
+        &BTreeSet::new(),
+        &BTreeSet::from([ITEM]),
+        &mut losses,
+    );
+    let [height] = projected.as_slice() else {
+        panic!("one parameter: {projected:?}")
+    };
+    assert_eq!(
+        height.owner,
+        Some(cadmpeg_ir::design::parameter::ParameterOwner::Feature(
+            FeatureId::mint(ITEM).unwrap()
+        ))
+    );
+    assert_eq!(height.position, Some(0));
+    let [loss] = losses.as_slice() else {
+        panic!("one loss: {losses:?}")
+    };
+    assert_eq!(
+        loss.code,
+        crate::loss::F3dLossCode::ParameterOwnerUnresolvedOmitted.kind()
+    );
+    assert!(loss.message.ends_with(owned[1].id.as_str()));
+}
+
+/// The feature that holds a sketch owns the parameter of a dimension whose
+/// owner record has no scope and whose frame names the sketch.
+#[test]
+fn a_dimension_owner_without_a_scope_belongs_to_the_feature_of_its_sketch() {
+    use super::OwnerPlace;
+    use crate::design::parameters::Owner;
+    const SKETCH: &str = "f3d:design:sketch-owner#5:225";
+    const SUFFIX: u32 = 225;
+    let unresolved = |key: &str, owner| Parameter {
+        owner: Owner::Unresolved(owner),
+        ..parameter(key, None, "4 mm", "mm", 0.4)
+    };
+    let stated = [
+        unresolved("d1", 238),
+        unresolved("d2", 248),
+        parameter("d3", Some(SKETCH), "4 mm", "mm", 0.4),
+    ];
+    let place = |key: &str, scope, ordinal, owner_index| {
+        (
+            format!("{STREAM}:design-parameter#{key}"),
+            OwnerPlace {
+                list: (STREAM.to_owned(), scope),
+                ordinal,
+                owner_index,
+                evaluated: cadmpeg_ir::scalar::FiniteReal::new(0.4).unwrap(),
+            },
+        )
+    };
+    let places = HashMap::from([
+        place("d1", 0, 0, 238),
+        place("d2", 0, 0, 248),
+        place("d3", 230, 0, 258),
+    ]);
+    let feature = FeatureId::mint(SKETCH).unwrap();
+    let owned = super::with_sketch_owners(
+        std::borrow::Cow::Borrowed(&stated[..]),
+        &places,
+        &HashMap::from([((STREAM, 238), SUFFIX)]),
+        &HashMap::from([((STREAM, u64::from(SUFFIX)), &feature)]),
+    );
+    assert_eq!(owned[0].owner, Owner::Feature(feature.clone()));
+    assert_eq!(owned[1].owner, Owner::Unresolved(248));
+    let mut losses = Vec::new();
+    let projected = super::project(
+        &owned,
+        &places,
+        &BTreeMap::from([(String::new(), crate::tree::file_root_id())]),
+        &BTreeSet::new(),
+        &BTreeSet::from([SKETCH]),
+        &mut losses,
+    );
+    let of_sketch = Some(cadmpeg_ir::design::parameter::ParameterOwner::Feature(
+        feature,
+    ));
+    // The owner without a scope stores no local ordinal.
+    assert_eq!(
+        projected
+            .iter()
+            .map(|parameter| (parameter.id.as_str(), &parameter.owner, parameter.position))
+            .collect::<Vec<_>>(),
+        [
+            (stated[0].id.as_str(), &of_sketch, None),
+            (stated[2].id.as_str(), &of_sketch, Some(0)),
+        ]
+    );
+    let [loss] = losses.as_slice() else {
+        panic!("one loss: {losses:?}")
+    };
+    assert_eq!(
+        loss.code,
+        crate::loss::F3dLossCode::ParameterOwnerUnresolvedOmitted.kind()
+    );
+    assert!(loss.message.ends_with(stated[1].id.as_str()));
+}
