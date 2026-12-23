@@ -1094,6 +1094,30 @@ sha256 = "d094563d0b81cb2568c209c7b691bbd817b0f0ecb1f18566c15024414d813386"
 notes = "CC0 Fusion API save. A box and two instances of a cube. A revolute joint and an as-built slider joint connect the cubes to the box, and a motion link couples 30 degrees of the first joint to 5 mm of the second."
 
 [[file]]
+filename = "f3d/mirror_two_components.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-22"
+license = "CC0-1.0"
+sha256 = "b1aa0eb8ba53dc71954a7a9facdcc66253b2904473fed86237400b838eae6508"
+notes = "CC0 Fusion API save. Three components with four box bodies, then one component Mirror of two of them across the YZ origin plane."
+
+[[file]]
+filename = "f3d/mirror_two_components_rolled.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-22"
+license = "CC0-1.0"
+sha256 = "a8a3dabf61492897fc070ce39adbcb8764bed7efb202cadaa23fb9bdb898b80c"
+notes = "CC0 Fusion API save. mirror_two_components.f3d with the timeline marker before the component Mirror."
+
+[[file]]
 filename = "f3d/compute_adjust.f3d"
 format = "f3d"
 dialect = "f3d:manifest-3-2-0-0"
