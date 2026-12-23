@@ -1248,6 +1248,26 @@ pub(crate) mod thicken_scope_prologue {
     pub(crate) const PROLOGUE_MARKER: usize = 20;
 }
 
+/// Byte offsets for the `mirror_settings_prefix` record.
+///
+/// Spec §Assembly operands. Record length 44 B.
+///
+/// ```text
+/// Offsets are relative to the record's indexed header. Further fields follow the prefix.
+/// ```
+pub(crate) mod mirror_settings_prefix {
+    /// Record length in bytes. Spec §Assembly operands.
+    pub(crate) const LEN: usize = 44;
+    /// Offset of `zero_run_10` (`bytes[10]`). Spec §Assembly operands.
+    pub(crate) const ZERO_RUN_10: usize = 11;
+    /// Offset of `combine` (`u8`). Spec §Assembly operands.
+    pub(crate) const COMBINE: usize = 21;
+    /// Offset of `stitch_tolerance_reference` (`bytes[11]`). Spec §Assembly operands.
+    pub(crate) const STITCH_TOLERANCE_REFERENCE: usize = 22;
+    /// Offset of `plane_group_reference` (`bytes[11]`). Spec §Assembly operands.
+    pub(crate) const PLANE_GROUP_REFERENCE: usize = 33;
+}
+
 /// Byte offsets for the `design_mirror_scope_class441_count_owner` record.
 ///
 /// Spec §3.1. Record length 99 B.
@@ -5299,6 +5319,18 @@ pub(crate) mod sketch_extrude_boolean_scope_frame {
     pub(crate) const PROLOGUE_BYTE: usize = 27;
     /// Offset of `operation_fields` (`bytes[42]`). Spec §Records of a design with several sketch-driven Extrudes.
     pub(crate) const OPERATION_FIELDS: usize = 28;
+}
+
+/// Byte offsets for the `sketch_revolve_scope_frame` record.
+///
+/// Spec §Records of a sketch-driven Revolve. Record length 287 B.
+///
+/// ```text
+/// Offsets are relative to the scope's primary indexed header. The feature item tail starts at offset 287.
+/// ```
+pub(crate) mod sketch_revolve_scope_frame {
+    /// Offset of `result_body_node_count` (`u32`, little-endian). Spec §Records of a sketch-driven Revolve.
+    pub(crate) const RESULT_BODY_NODE_COUNT: usize = 93;
 }
 
 /// Byte offsets for the `early_distance_extrude_absent_prefix` record.

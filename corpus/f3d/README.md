@@ -206,6 +206,14 @@ Built through the Fusion API in Fusion `2706.1.17` for the participant bodies of
 | `P2` | `3937.1681` | 8 |
 | `P3` | `4000` | 6 |
 
+### Hole on an edge
+
+Built through the Fusion API in Fusion `2706.1.17` for a `Hole` placed on an edge (`hole_on_edge_midpoint.f3d`). `Hole1` lies on the top face of a `40 × 30 × 10 mm` box, at the midpoint of the edge from `(0, 0, 10)` to `(40, 0, 10) mm`. It has diameter `4 mm`, depth `6 mm` and a flat bottom. Its position is `(20, 0, 10) mm`; the body has volume `11962.3009 mm³` and 8 faces.
+
+### Mirror with Combine
+
+Built through the Fusion API in Fusion `2706.1.17` for the Combine setting of a body `Mirror` (`mirror_body_combine.f3d`). Boxes `P1` (`x = 0..20 mm`) and `P2` (`x = 30..50 mm`) both span `y = 0..20`, `z = 0..10 mm`. `Mirror1` reflects `P1` across its face at `x = 20 mm` with `isCombine` set. `P1` then spans `x = 0..40 mm` with volume `8000 mm³` and 6 faces, and `P2` stays a separate body of `4000 mm³`.
+
 ### Removed bodies
 
 Built through the Fusion API in Fusion `2704.1.53` for body selections of a removed body (`mirror_remove.f3d`):
@@ -328,6 +336,10 @@ Built through the Fusion API in Fusion `2706.1.17`. Each file pastes `10 × 10 m
 | `copy_paste_three_bodies.f3d` | Three boxes from one component | 6 | `3600` | 36 |
 
 `cut_paste_body_into_component.f3d` moves the `20 × 20 × 10 mm` box `P2` of the root into the component `K` with one `Cut/Paste Bodies`. The occurrence `K:1` is at `y = +40 mm`. `P2` keeps its place in the root and is a body of `K` after the paste; the box `P1` stays in the root.
+
+### Revolve of two sides with a negative angle
+
+Built through the Fusion API in Fusion `2706.1.17` and exported without a cloud save. `revolve_two_sides_negative.f3d` revolves a closed rectangle (`x = 5..10 mm`, `z = 0..8 mm`) on the `XZ` origin plane about the `Z` origin axis as a new body, with Two Sides of `90°` and `−30°`. Fusion read back one body of `314.1593 mm³` with the box `(0, 2.5, 0)..(8.660254, 10, 8) mm`: the body lies between `30°` and `90°` from `+x` toward `+y`.
 
 ### Surface revolves
 

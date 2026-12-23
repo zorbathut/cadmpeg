@@ -1645,12 +1645,8 @@ pub(super) fn decode(inputs: &DesignInputs<'_>) -> Result<DesignOutputs, CodecEr
     );
     crate::design::revolutions::orient(
         &mut revolutions,
-        &sketches.planar,
-        &sketches.entities,
-        (
-            geometry.tolerances.linear.get(),
-            geometry.tolerances.angular.get(),
-        ),
+        &design.design_construction_operand_groups,
+        &sketch_resolution,
     );
     let mesh_records = crate::design::decode::mesh_operations::read(
         ctx,
@@ -2293,6 +2289,11 @@ fn extend_related_design_records(
         &design.design_record_headers,
         &prereqs.design_parameter_owners,
         &prereqs.construction_recipes,
+    )?;
+    crate::design::decode::scopes::mirror::bind_mirror_combine(
+        scan,
+        &mut design.design_parameter_scopes,
+        &prereqs.design_types,
     )?;
     design.design_extrude_selection_groups =
         crate::design::decode::operands::extrude_selections::decode_extrude_selection_groups(
