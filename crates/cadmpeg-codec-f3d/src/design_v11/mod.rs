@@ -44,6 +44,7 @@ mod emboss;
 pub(crate) mod exactness;
 mod extrude;
 mod gaps;
+mod grounded;
 mod hole;
 mod image;
 mod input_faces;
@@ -593,6 +594,7 @@ pub(crate) fn project_with_states(
             ir.design.containers.extend(projected.containers);
             ir.design.features.extend(projected.features);
         }
+        grounded::state(ir, records, losses);
         let active = scoped_configurations
             .records
             .into_iter()
@@ -833,6 +835,7 @@ pub(crate) fn project_with_states(
     }
     ir.design.features.extend(projected_features);
     losses.extend(joint::unbound(scope_joints, &ir.design.features));
+    grounded::state(ir, records, losses);
     ctx.charge_entities(
         u64::try_from(scoped_parameters.len() + scoped_configurations.records.len())
             .map_err(|_| CodecError::malformed("F3D v11 design record count exceeds u64"))?,
