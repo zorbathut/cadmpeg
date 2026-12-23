@@ -56,6 +56,7 @@ mod independent_stops;
 mod linked_scopes;
 mod member_bindings;
 mod native_carry;
+mod owned_states;
 mod revision_changes;
 mod suppressed_groups;
 mod tail_states;
@@ -507,6 +508,7 @@ fn walk_deleting<'d>(
                 role,
                 current: false,
                 deleted_in: deleted.get(position).copied().flatten(),
+                open: None,
                 kind,
                 state_of: StateOf::Item,
                 creates: creates(&design.ir, feature, None, &mut placed),
@@ -826,6 +828,8 @@ fn run_stopping(
         fidelity,
         scope: &design.scope,
         tails: &tails,
+        owned: &super::owned::Items::default(),
+        unread: &mut BTreeMap::new(),
         pairs: &pairs,
         bindings: &[],
         body_states: &BTreeSet::new(),
