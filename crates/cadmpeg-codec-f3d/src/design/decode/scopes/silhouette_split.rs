@@ -46,6 +46,7 @@ pub(super) fn decode(
     };
     Ok(Some(DesignSilhouetteSplit {
         mode_word,
+        planar_cut: false,
         carrier: direction_carrier(ctx, bytes, records, types, carrier, selector)?,
     }))
 }
