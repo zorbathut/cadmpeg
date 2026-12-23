@@ -93,6 +93,12 @@ pub(crate) enum F3dLossCode {
     BendStationaryRoleAssumed,
     /// The angle of each line of a Bend is taken from the order of the reference table.
     BendLineOwnerOrderAssumed,
+    /// The first face group of a conversion is read as the face that stays in
+    /// place where the point pick does not select the same face.
+    ConvertFaceOrderAssumed,
+    /// The one rule that a conversion made is read as the rule of the one
+    /// conversion of the design.
+    ConvertRuleAssumed,
     /// A displayed path matches several neutral occurrences.
     SceneOverrideAmbiguous,
     /// A displayed path has no neutral occurrence.
@@ -621,6 +627,8 @@ pub(crate) enum F3dLossCode {
     SheetMetalRuleControlsNative,
     /// The bend radius and K factor of a version-0 sheet-metal rule, or the thickness of a rule of a version above 1, are read from the version-1 places.
     SheetMetalRuleValuesAssumed,
+    /// The gap of an inline rule tail, the bend-relief shape, the two-bend relief placement and shape, and the three-bend relief radius of a sheet-metal rule are read from assumed places.
+    SheetMetalRuleReliefAssumed,
     /// A version-3 sheet-metal settings record closes only with its mask before its optional references.
     SheetMetalSettingsMaskOrderAssumed,
     /// The optional slots, their record types and the mask of a sheet-metal settings record do not agree with the known slot roles.
@@ -1708,6 +1716,8 @@ impl F3dLossCode {
             }
             Self::BendStationaryRoleAssumed => "feature.bend-stationary-role-assumed",
             Self::BendLineOwnerOrderAssumed => "feature.bend-line-owner-order-assumed",
+            Self::ConvertFaceOrderAssumed => "feature.convert-face-order-assumed",
+            Self::ConvertRuleAssumed => "feature.convert-rule-assumed",
             Self::FilletCachedParameterAssumed => "feature.fillet-cached-parameter-assumed",
             Self::FilletParameterUnitAssumed => "feature.fillet-parameter-unit-assumed",
             Self::UnfoldSelectionSlotsAssumed => "feature.unfold-selection-slots-assumed",
@@ -2045,6 +2055,7 @@ impl F3dLossCode {
             Self::SheetThicknessUnruled => "feature.sheet-thickness-unruled",
             Self::SheetMetalRuleControlsNative => "feature.sheet-metal-rule-controls-native",
             Self::SheetMetalRuleValuesAssumed => "feature.sheet-metal-rule-values-assumed",
+            Self::SheetMetalRuleReliefAssumed => "feature.sheet-metal-rule-relief-assumed",
             Self::SheetMetalSettingsMaskOrderAssumed => {
                 "feature.sheet-metal-settings-mask-order-assumed"
             }
@@ -2753,6 +2764,8 @@ impl F3dLossCode {
             Self::SettingsUpAxisRecordZeroAssumed => Severity::Warning,
             Self::BendStationaryRoleAssumed
             | Self::BendLineOwnerOrderAssumed
+            | Self::ConvertFaceOrderAssumed
+            | Self::ConvertRuleAssumed
             | Self::MeshInlineFrameAssumed
             | Self::MeshInlineCurrentAssumed
             | Self::FilletCachedParameterAssumed
@@ -2776,6 +2789,7 @@ impl F3dLossCode {
             | Self::UnfoldAllBendsFlagAssumed
             | Self::UnfoldMaterialScalarFactorAssumed
             | Self::SheetMetalRuleValuesAssumed
+            | Self::SheetMetalRuleReliefAssumed
             | Self::SheetMetalSettingsMaskOrderAssumed
             | Self::SheetMetalSettingsSlotRoleAssumed
             | Self::SheetMetalScopeScalarNotThickness
@@ -3524,6 +3538,8 @@ impl F3dLossCode {
             Self::SettingsUpAxisRecordZeroAssumed => LossTaxonomy::DecodeDiagnostic,
             Self::BendStationaryRoleAssumed
             | Self::BendLineOwnerOrderAssumed
+            | Self::ConvertFaceOrderAssumed
+            | Self::ConvertRuleAssumed
             | Self::MeshInlineFrameAssumed
             | Self::MeshInlineCurrentAssumed
             | Self::FilletCachedParameterAssumed
@@ -3547,6 +3563,7 @@ impl F3dLossCode {
             | Self::UnfoldAllBendsFlagAssumed
             | Self::UnfoldMaterialScalarFactorAssumed
             | Self::SheetMetalRuleValuesAssumed
+            | Self::SheetMetalRuleReliefAssumed
             | Self::SheetMetalSettingsMaskOrderAssumed
             | Self::SheetMetalSettingsSlotRoleAssumed
             | Self::SheetMetalScopeScalarNotThickness
@@ -4404,6 +4421,8 @@ mod tests {
                 "feature.unfold-settings-rule-reference-assumed",
                 "feature.bend-stationary-role-assumed",
                 "feature.bend-line-owner-order-assumed",
+                "feature.convert-face-order-assumed",
+                "feature.convert-rule-assumed",
                 "scene.override-ambiguous",
                 "scene.override-unbound",
                 "assembly.operation-table-pose",
@@ -4644,6 +4663,7 @@ mod tests {
                 "feature.sheet-thickness-unruled",
                 "feature.sheet-metal-rule-controls-native",
                 "feature.sheet-metal-rule-values-assumed",
+                "feature.sheet-metal-rule-relief-assumed",
                 "feature.sheet-metal-settings-mask-order-assumed",
                 "feature.sheet-metal-settings-slot-role-assumed",
                 "feature.sheet-metal-scope-scalar-not-thickness",

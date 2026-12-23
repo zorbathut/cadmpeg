@@ -754,7 +754,7 @@ option `2`, and side extents `[1, 0]`.
 
 ### DR-93. Sheet-metal rule words and version-0 entries
 
-**Question.** What do the first entry and the three u32 words after the leading word of a sheet-metal rule state, and do the second to sixth entries of a version-0 rule, its byte after the first entry, the f64 before the material name of a version-0 rule or of an inline version-1 tail, and the entries of a rule of a version above 1 have the meaning of the version-1 values?
+**Question.** What do the first entry and the three u32 words after the leading word of a sheet-metal rule state, and do the leading word, the second to sixth entries and the gap entry of a version-0 rule, its byte after the first entry, the f64 before the material name of a version-0 rule or of an inline version-1 tail, the entry before the thickness entry of that tail, and the entries of a rule of a version above 1 have the meaning of the version-1 values?
 
 **Known.** `f3d.md` §3.1 defines the second to sixth entries, the leading word, the gap entry, the thickness entry and the K factor of a version-1 rule. Its remaining values are the bend-relief shape, the shape and the placement of the two-bend corner relief, and the radius of the three-bend corner relief. The first entry stores the expression `Thickness`, which is also the expression of the three-bend relief radius of the rule. The u32 before the sixth entry stores `0` or `3`, which is also the two-bend relief shape of the rule. A rule that stores `0` there can differ from one that stores `3` in the expression of its sixth entry too. The word after the fourth entry is `0` or `2`. The first word after the fifth entry, behind the UUIDs of a version-1 rule, is `0` in version 1 and `6` in version 0. A rule whose bend-relief shape and corner placement are both `0` stores `0` in both. A version-0 rule stores six entries at the same places among the words, and its f64 before the material name is `0.44`, the default K factor. The inline tail of a version-1 rule stores `0.44` at the same place. The byte after the first entry of a version-0 rule is `0` or `1`.
 
@@ -762,7 +762,7 @@ option `2`, and side extents `[1, 0]`.
 
 **Conflict.** None.
 
-**Note.** The decoder reads the second entry of a version-0 rule as its inside bend radius and the f64 before its material name as its K factor, with `feature.sheet-metal-rule-values-assumed`. It leaves the f64 of an inline version-1 tail in the source record. It reads a first entry named `Thickness` as the sheet thickness of a rule of a version above 1, with the same loss. It retains the other rule controls in the source record and reports `feature.sheet-metal-rule-controls-native`.
+**Note.** The decoder reads the second entry of a version-0 rule as its inside bend radius and the f64 before its material name as its K factor, with `feature.sheet-metal-rule-values-assumed`. It reads the leading word, the third to sixth entries and the gap entry of that rule as in version 1, with the same loss. It reads the first entry as the radius of the three-bend relief, the word after the fourth entry as the shape of the bend relief, the first word after the fifth entry as the placement and the second as the shape of the two-bend relief, and the entry before the thickness entry of an inline tail as the gap, with `feature.sheet-metal-rule-relief-assumed`. It leaves the f64 of an inline version-1 tail in the source record. It reads a first entry named `Thickness` as the sheet thickness of a rule of a version above 1, with the same loss. It keeps the gap, the bend-relief remnant and the corner reliefs as native options and reports `feature.sheet-metal-rule-controls-native`, which also names each value that stays in the source record.
 
 ### DR-94. Freedom entry word `1`
 
@@ -2043,17 +2043,27 @@ A Form scope that fails a condition keeps the membership that the other cage rul
 
 **Note.** The decoder takes the angle of each line from its bend-line record. Where a scope has no bend-line records that read, or they disagree with the reference table, it takes the angle from the owner that follows the line group in the table and reports `feature.bend-line-owner-order-assumed`. The native record keeps the control bytes and the position of each line. The position is the `zone` of the neutral Bend; a Bend whose lines store different positions or a position above 2, or whose bend-line records do not read, has no zone and reports `feature.design-operand-omitted`.
 
+### DR-4156. ConvertToSheetMetal faces, body and rule
+
+**Question.** Is the second face of a `ConvertToSheetMetal` scope the one opposite the face that stays in place, at the sheet thickness? Which stored link names the body and the sheet-metal rule of the conversion? Which face stays in place when the point pick and the first face group select different faces?
+
+**Known.** `f3d.md` §3.1 "A `ConvertToSheetMetal` scope turns a solid" gives the ordered references and the rule that a conversion makes. Optional slot 0 of the settings record of a later sheet-metal feature names the conversion scope. That settings record names the rule of the later feature, which can be a rule that the design took after the conversion.
+
+**Need.** One design with two conversions of bodies of different thickness, with the second face and the rule of each body. One design whose sheet-metal rule changes between a conversion and a later flange, with the rule of the conversion after the change.
+
+**Note.** The decoder keeps the second face in the source setting `f3d:convert_second_face` and leaves the body unread. It takes the face of the first group as the face that stays in place, and reports `feature.convert-face-order-assumed` when the point pick does not repeat its recipe. It takes the one rule whose name ends in `(Convert)` as the rule of the one conversion, states the thickness of that rule as the thickness of the conversion, and reports `feature.convert-rule-assumed`. Where the design holds several conversions or several such rules, the name of a rule does not read, or a settings record that names the conversion names another rule, it leaves the rule and the thickness unstated and reports `feature.design-operand-omitted`.
+
 ### DR-160. EdgeFlange corner controls
 
-**Question.** Which fields select corner relief, miter, and the corner gap for adjacent flange edges?
+**Question.** Which fields select corner relief and the corner gap for adjacent flange edges, and which field selects the miter in a scope before version 7?
 
-**Known.** The two-edge distance form names two edge wrappers, two edge groups, two aggregate operands, and one settings record. The settings input mask can be zero. The operation contains one height and angle owner pair.
+**Known.** The two-edge distance form names two edge wrappers, two edge groups, two aggregate operands, and one settings record. The settings input mask can be zero. The operation contains one height and angle owner pair. `f3d.md` §3.1 defines the miter flag of version 7.
 
-**Need.** Controlled changes to each corner control with the same selected edges.
+**Need.** Controlled changes to the corner relief and the corner gap with the same selected edges, and a scope before version 7 with and without mitered corners.
 
 **Conflict.** None.
 
-**Note.** The fixed edge list does not identify an independent corner-control field.
+**Note.** The fixed edge list does not identify an independent field for the relief or the gap. The decoder states no miter for a scope before version 7.
 
 ### DR-161. Sheet-metal scope scalar before version 7
 
@@ -4709,11 +4719,11 @@ In the leading-flag form, a placement set when the occurrence is created is its 
 
 **Question.** How do wrapper members and boundary programs select the flange width law across reference-framed operation variants?
 
-**Known.** The operation prologue and closing group run have equal edge counts. Their wrapper and main-group slots pair by ordinal. A five-member wrapper carries a main-group reference, two boundary-group references and two owners named `EdgeOffset_1` and `EdgeOffset_2`. The signed owners retain zero and negative lengths. The boundary references retain independent source programs.
+**Known.** The operation prologue and closing group run have equal edge counts. Their wrapper and main-group slots pair by ordinal. `f3d.md` §3.1 defines the full-edge wrapper. A five-member wrapper carries a main-group reference, two boundary-group references and two owners named `EdgeOffset_1` and `EdgeOffset_2`. The signed owners retain zero and negative lengths. The boundary references retain independent source programs.
 
-**Need.** Controlled saves that vary each boundary object and each signed offset independently, and compare full-edge and offset modes while preserving the main-edge order.
+**Need.** Controlled saves that vary each boundary object and each signed offset independently, and a symmetric and a two-sided width in a version-7 scope, with the main-edge order unchanged.
 
-**Note.** `feature.edge-flange-signed-offsets-assumed` records the wrapper-linked offset association. `feature.design-operand-native` names the decoded boundary programs. `feature.design-operand-omitted` reports the width of reference-framed wrappers without a decoded offset pair. A missing construction reports `feature.design-operand-omitted` for its fields.
+**Note.** `feature.edge-flange-signed-offsets-assumed` records the wrapper-linked offset association. `feature.design-operand-native` names the decoded boundary programs. `feature.design-operand-omitted` reports the width where a reference-framed edge has no full-edge wrapper. A missing construction reports `feature.design-operand-omitted` for its fields.
 
 ### DR-565. Independent EdgeFlange parameter recovery
 
