@@ -389,6 +389,15 @@ Built through the Fusion API in Fusion `2706.1.17`. The four side faces of an op
 | --- | --- | ---: | ---: |
 | `thicken_corner_rounded.f3d` | Rounded | `2925.6637` | 14 |
 
+### T-spline forms
+
+Authored in Fusion `2706.1.17`. Each file holds one Form on the root `XY` plane with a T-spline plane of `40 × 30 mm`, `2 × 2` faces, centred at the origin. `form_plane.f3d` was built through the Fusion API, and `form_plane_thickened.f3d` was placed in the Fusion UI.
+
+| File | Form | Bodies | Volume (mm³) | Area (mm²) | Faces | Edges |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `form_plane.f3d` | Plane only | 1 surface body | `0` | `1200` | 1 | 4 |
+| `form_plane_thickened.f3d` | Plane, then Thicken `3 mm`, type Sharp, direction Normal | 1 | `3600` | `2820` | 6 | 12 |
+
 ### Surface loft
 
 Built through the Fusion API in Fusion `2706.1.17`. `Sketch1` has a circle of radius `10 mm` on the `XY` plane, and `Sketch2` has a circle of radius `6 mm` on a plane offset `20 mm` from `XY`. `Loft1` is a new-body Loft of the two profiles with `isSolid = false`.
