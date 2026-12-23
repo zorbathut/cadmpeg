@@ -414,6 +414,15 @@ Placed through the Fusion UI in Fusion `2706.1.17`; the dialog `Length` is `Dist
 | `box_neg.f3d` | root `XY`, `Height -10`, new body | `x 0..30, y 0..20, z −10..0` | `6000` |
 | `join_box.f3d` | top face of a `40 × 30 × 10` block, `10 × 8 × 5`, join | block `z 0..15` | `12400` |
 | `box_edited.f3d` | root `XY`, `30 × 20 × 10`, then `DistanceX 24`, `DistanceY 36`, `DistanceZ 12` | `x −6..30, y 0..24, z 0..12` | `10368` |
+| `box_join_two.f3d` | root `XY`, corners `(15, 5)` and `(35, 25)`, `Height 10`, join of two `20 × 30 × 10` blocks at `x 0..20` and `30..50` | body `x 0..50, y 0..30, z 0..10` | `14000` |
+
+### Pipes
+
+Built through the Fusion API in Fusion `2706.1.17`.
+
+| File | Pipe | Volume (mm³) |
+| --- | --- | ---: |
+| `pipe_cut.f3d` | circular section `6 mm` along a straight `30 mm` path through a `40 × 30 × 10` block, cut | block `11717.2567` |
 
 ### Cylinder primitives
 
@@ -425,6 +434,15 @@ Placed through the Fusion UI in Fusion `2706.1.17`. The block is `40 × 30 × 10
 | `cyl_cut.f3d` | top face of the block, `D 8`, `H -6`, cut | `(20, 15, 10)`, `-z` | `11698.4071` |
 | `cyl_on_face_sketch.f3d` | side face `x = 40` of the block, `D 6`, `H 8`, join | `(40, 14, 5)`, `+x` | `12226.1947` |
 | `cyl_join_two.f3d` | root `XY`, `D 16`, `H 10`, join of two `20 × 30 × 10` blocks at `x 0..20` and `30..50` | `(25, 15, 0)`, `+z` | `13488.6682` |
+
+### Torus primitives
+
+Placed through the Fusion UI in Fusion `2706.1.17`; the dialog `Inner Diameter` is `20 mm` and `Torus Diameter` is `4 mm`. Every fixture yields `1 body`.
+
+| File | Torus | Extents (mm) | Volume (mm³) |
+| --- | --- | --- | ---: |
+| `torus_join_face.f3d` | top face of a `40 × 30 × 10` block at `(20, 15)`, `On Center`, join | block `z 0..12` | `12394.7842` |
+| `torus_outside.f3d` | root `XY` at the origin, `Outside`, new body | `x −14..14, y −14..14, z −2..2` | `947.482` |
 
 ## Pattern fixtures
 

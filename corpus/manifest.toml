@@ -1924,6 +1924,30 @@ sha256 = "a0969cd2a534a15afb9a91063a5e2eac104e108c54c70f633dc10403339b9738"
 notes = "CC0 Fusion API save. A suppressed Fillet and a computed Combine after the timeline marker."
 
 [[file]]
+filename = "f3d/torus_join_face.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-21"
+license = "CC0-1.0"
+sha256 = "5c0df43b604d4e7c5a9cbd89d56abc1b1f0ed69bed6fbd1e11f8405860236b40"
+notes = "CC0 Fusion save. Torus placed in the UI: top face of a 40 x 30 x 10 mm block, centre (20, 15) mm, diameters 20 and 4 mm, position On Center, join; one body z 0..12 mm, 12394.7842 mm3."
+
+[[file]]
+filename = "f3d/torus_outside.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-21"
+license = "CC0-1.0"
+sha256 = "af9986e4087ab3bba03790f2ac10669fcd96fbdbf2831b58b0e88fcf1aca7c3c"
+notes = "CC0 Fusion save. Torus placed in the UI: root XY plane, centre at the origin, diameters 20 and 4 mm, position Outside, new body; extents x and y -14..14, z -2..2 mm, 947.482 mm3."
+
+[[file]]
 filename = "f3d/timeline_combine_suppressed.f3d"
 format = "f3d"
 dialect = "f3d:manifest-3-2-0-0"
@@ -4136,6 +4160,30 @@ acquisition_date = "2026-12-16"
 license = "CC0-1.0"
 sha256 = "6e8117c234a5009372f881b3f60f312b92f1779c783356e65ac7a03d298a9849"
 notes = "CC0 Fusion save. Box 30 x 20 x 10 mm placed in the UI on the root XY plane, then its DistanceX, DistanceY and DistanceZ set to 24, 36 and 12 mm; extents x -6..30, y 0..24, z 0..12 mm, 10368 mm3."
+
+[[file]]
+filename = "f3d/box_join_two.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-21"
+license = "CC0-1.0"
+sha256 = "42ce8f602545351cbe8fa39a029707e849214c4b04a34db39c5dd68a3a7dc5d0"
+notes = "CC0 Fusion save. Box placed in the UI: root XY plane, corners (15, 5) and (35, 25) mm, height 10 mm, joined to two 20 x 30 x 10 mm blocks 10 mm apart; one body of 14000 mm3. Fusion selected both target bodies."
+
+[[file]]
+filename = "f3d/pipe_cut.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-21"
+license = "CC0-1.0"
+sha256 = "580e4b9a0ab41667215827fca9c00a67c12c7f77eb3e03e52be3951180ef345e"
+notes = "CC0 Fusion API save. Pipe with a circular 6 mm section along a straight 30 mm path through a 40 x 30 x 10 mm block, cut; 11717.2567 mm3."
 
 [[file]]
 filename = "f3d/cyl_cut.f3d"
