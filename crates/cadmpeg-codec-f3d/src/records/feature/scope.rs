@@ -1065,6 +1065,7 @@ design_feature_kinds! {
     data {
         ContourFlange => "ContourFlange": Option<super::sheet_metal::contour::DesignContourFlangeOperation>,
         Bend => "Bend": Option<super::sheet_metal::fold::DesignBendOperation>,
+        ConvertToSheetMetal => "ConvertToSheetMetal": Option<super::sheet_metal::convert::DesignConvertOperation>,
         Unfold => "Unfold": Option<super::sheet_metal::fold::DesignUnfoldOperation>,
         Refold => "Refold": Option<super::sheet_metal::fold::DesignRefoldOperation>,
         Sketch => "Sketch": Option<DesignSketchEntityBinding>,
@@ -1649,6 +1650,12 @@ struct DesignParameterScopeSerde {
         deserialize_with = "deserialize_bend_operation"
     )]
     bend_operation: Option<super::sheet_metal::fold::DesignBendOperation>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_convert_operation"
+    )]
+    convert_operation: Option<super::sheet_metal::convert::DesignConvertOperation>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -2614,6 +2621,9 @@ impl TryFrom<DesignParameterScopeSerde> for DesignParameterScope {
         if wire.bend_operation.is_some() {
             present.push("bend_operation");
         }
+        if wire.convert_operation.is_some() {
+            present.push("convert_operation");
+        }
         if wire.unfold_operation.is_some() {
             present.push("unfold_operation");
         }
@@ -3077,6 +3087,9 @@ impl TryFrom<DesignParameterScopeSerde> for DesignParameterScope {
             DesignFeatureKind::RemoveBody => DesignScopePayload::RemoveBody,
             DesignFeatureKind::Face => DesignScopePayload::Face,
             DesignFeatureKind::Bend => DesignScopePayload::Bend(wire.bend_operation.take()),
+            DesignFeatureKind::ConvertToSheetMetal => {
+                DesignScopePayload::ConvertToSheetMetal(wire.convert_operation.take())
+            }
             DesignFeatureKind::ContourFlange => {
                 DesignScopePayload::ContourFlange(wire.contour_flange_operation.take())
             }
@@ -3149,6 +3162,7 @@ impl TryFrom<DesignParameterScopeSerde> for DesignParameterScope {
             || wire.path_pattern_settings.is_some()
             || wire.contour_flange_operation.is_some()
             || wire.bend_operation.is_some()
+            || wire.convert_operation.is_some()
             || wire.unfold_operation.is_some()
             || wire.refold_operation.is_some()
             || wire.mesh_face_groups.is_some()
@@ -3529,6 +3543,7 @@ impl From<DesignParameterScope> for DesignParameterScopeSerde {
             path_pattern_settings: None,
             contour_flange_operation: None,
             bend_operation: None,
+            convert_operation: None,
             unfold_operation: None,
             refold_operation: None,
             mesh_face_groups: None,
@@ -3692,6 +3707,7 @@ impl From<DesignParameterScope> for DesignParameterScopeSerde {
             DesignScopePayload::Hem(value) => wire.hem_operation = value,
             DesignScopePayload::ContourFlange(value) => wire.contour_flange_operation = value,
             DesignScopePayload::Bend(value) => wire.bend_operation = value,
+            DesignScopePayload::ConvertToSheetMetal(value) => wire.convert_operation = value,
             DesignScopePayload::Unfold(value) => wire.unfold_operation = value,
             DesignScopePayload::Refold(value) => wire.refold_operation = value,
             DesignScopePayload::Fillet(value) => {
@@ -4416,6 +4432,15 @@ impl DesignParameterScope {
     pub(crate) fn bend_operation(&self) -> Option<&super::sheet_metal::fold::DesignBendOperation> {
         match &self.payload {
             DesignScopePayload::Bend(value) => value.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn convert_operation(
+        &self,
+    ) -> Option<&super::sheet_metal::convert::DesignConvertOperation> {
+        match &self.payload {
+            DesignScopePayload::ConvertToSheetMetal(value) => value.as_ref(),
             _ => None,
         }
     }
@@ -5308,6 +5333,11 @@ cadmpeg_core::named_optional_field!(
     deserialize_bend_operation,
     super::sheet_metal::fold::DesignBendOperation,
     "bend_operation"
+);
+cadmpeg_core::named_optional_field!(
+    deserialize_convert_operation,
+    super::sheet_metal::convert::DesignConvertOperation,
+    "convert_operation"
 );
 cadmpeg_core::named_optional_field!(
     deserialize_unfold_operation,
