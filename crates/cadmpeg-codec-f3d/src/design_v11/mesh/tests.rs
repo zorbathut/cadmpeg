@@ -723,7 +723,7 @@ fn a_face_group_generation_keeps_its_bounds_under_a_native_kind() {
         let document = Document::new([scope]);
         let document = number(document, "Boundary Tolerance", LENGTH, 0.01, 12);
         let mut document = number(document, "Another Bound", REAL, 0.02, 13);
-        document.parameters[1].name = Some("d3".to_owned());
+        document.parameters[1].name = Some(cadmpeg_core::nonblank_literal!("d3"));
         document
     };
     let held = generation(&[BODY]);
