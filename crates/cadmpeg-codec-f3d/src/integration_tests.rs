@@ -69,6 +69,7 @@ mod fusion_occurrence_placements;
 mod fusion_patterns;
 mod fusion_profile_regions;
 mod fusion_reverse_normal;
+mod fusion_rib_web_curves;
 mod fusion_rigid_as_built;
 mod fusion_sheet_metal_convert;
 mod fusion_shell_removed_faces;
