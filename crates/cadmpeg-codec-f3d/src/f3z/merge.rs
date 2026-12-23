@@ -289,7 +289,7 @@ impl MergeSession<'_, '_> {
             member_tables: &self.component_path_tables,
             operation_poses: &self.operation_poses,
             instance_scopes: self.instance_scopes,
-            joints: &self.joints,
+            joints: &mut self.joints,
         }
         .place(
             self.ctx,
@@ -2166,10 +2166,6 @@ impl MemberDefinition {
     }
 }
 
-/// Identity suffix of the definition that groups a Design stream's
-/// fallback-owned bodies.
-const STORED_FRAME_GROUP_SUFFIX: &str = ":product-definition#stored-frame";
-
 fn define_member(
     ctx: &DecodeContext<'_>,
     ir: &mut cadmpeg_ir::CadIr,
@@ -2182,9 +2178,12 @@ fn define_member(
     // stored-frame group, so its bodies belong to the member definition that
     // the inserting occurrence instances.
     if ir.model.occurrences.is_empty() {
-        ir.model
-            .product_definitions
-            .retain(|definition| !definition.id.as_str().ends_with(STORED_FRAME_GROUP_SUFFIX));
+        ir.model.product_definitions.retain(|definition| {
+            !definition
+                .id
+                .as_str()
+                .ends_with(crate::ids::STORED_FRAME_GROUP_SUFFIX)
+        });
     }
     let (top_level, mut identity, part_number, description) = ir
         .model
@@ -3782,6 +3781,7 @@ mod tests {
     mod linked_members;
     mod occurrence;
     mod operation_poses;
+    mod rigid_groups;
     mod unplaced;
 
     use super::define_member;

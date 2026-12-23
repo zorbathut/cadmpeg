@@ -15,13 +15,18 @@ use cadmpeg_ir::{
 };
 
 use crate::design::components::HistoryPairOwner;
-use crate::design::decode::{components::decode_local_components, sketch_owners};
+use crate::design::decode::{
+    components::{decode_local_components, StreamComponents},
+    meta::registers_several_components,
+    scopes::component_context,
+    sketch_owners,
+};
 use crate::design::features;
 use crate::design::parameters::Parameter;
 use crate::design::sketches::Sketches;
 use crate::design::stored_results;
 use crate::history::face_resolution::historical_brep_source;
-use crate::history::scope_graph::{ComponentHistoryNamespace, ScopeHistoryGraph};
+use crate::history::scope_graph::{sole_component, ComponentHistoryNamespace, ScopeHistoryGraph};
 use crate::records::feature::owner::DesignScopeOwner;
 use crate::records::feature::scope::{DesignFeatureKind, DesignParameterScope};
 use crate::{
@@ -52,6 +57,8 @@ struct Owned {
     partial: bool,
     /// The output body that an `UnStitch` scope consumes.
     consumed: Option<BodyId>,
+    /// Whether the owner collection of the scope states the owner.
+    stated: bool,
     /// Whether every body that the feature changes is outside the current
     /// model, and the history of these bodies gives the owner.
     changes_history: bool,
@@ -79,8 +86,21 @@ struct Sources<'a> {
     /// The definition whose collection lists a sketch.
     listed: &'a BTreeMap<SketchId, ProductDefinitionId>,
     implicit_roots: &'a BTreeSet<ProductDefinitionId>,
+    /// What the owner collection of each scope names, by scope id.
+    components: &'a HashMap<String, StoredOwner>,
     /// The owner of the history that a scope changes, by scope id.
     changed: &'a BTreeMap<String, HistoryOwner>,
+}
+
+/// The component that the owner collection of a scope names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StoredOwner {
+    /// The component of the naming space with this root entity.
+    Component(u64),
+    /// The component of this definition record, which binds no naming space.
+    Unbound(u32),
+    /// None, or one that no record of the stream tells apart.
+    Unnamed,
 }
 
 /// The definition that owns every body of one history.
@@ -93,10 +113,12 @@ struct HistoryOwner {
 
 /// The owner of the history whose state each scope of `inactive_outputs`
 /// changes, by scope id. The Design body map gives the bodies of the BREP blob
-/// that holds the history, and one of them at least is history-only.
+/// that holds the history, and one of them at least is history-only. The
+/// document stands for a component of `implicit_roots` that has no definition.
 fn changed_histories(
     native: &F3dNative,
     definitions: &[ProductDefinition],
+    implicit_roots: &BTreeSet<ProductDefinitionId>,
     inputs: &AttachInputs<'_>,
 ) -> BTreeMap<String, HistoryOwner> {
     if definitions.len() < 2
@@ -162,10 +184,16 @@ fn changed_histories(
             let owner = blobs
                 .get(&(native_stream(&scope.id)?, blob))
                 .filter(|owner| owner.history_only)?;
+            let definition = owner.definition?;
+            let defined = definitions.iter().any(|held| held.id == *definition);
             Some((
                 scope.id.clone(),
                 HistoryOwner {
-                    definition: owner.definition?.clone(),
+                    definition: if !defined && implicit_roots.contains(definition) {
+                        crate::ids::archive_product_definition_id()
+                    } else {
+                        definition.clone()
+                    },
                     clustered: owner.clustered,
                 },
             ))
@@ -227,13 +255,28 @@ pub(crate) fn attach(
         },
         losses,
     )?;
-    let changed = changed_histories(native, &ir.model.product_definitions, inputs);
+    let owning_components = stored_owners(
+        component_context::scope_components(
+            scan,
+            &native.design_parameter_scopes,
+            &native.design_types,
+        )?,
+        &components,
+        native,
+    );
+    let changed = changed_histories(
+        native,
+        &ir.model.product_definitions,
+        &implicit_roots,
+        inputs,
+    );
     let sources = Sources {
         sketches,
         definitions: &ir.model.product_definitions,
         bodies: &ir.geometry.bodies,
         listed: &listed,
         implicit_roots: &implicit_roots,
+        components: &owning_components,
         changed: &changed,
     };
     let owned = read(native, &sources, parameters, losses)?;
@@ -265,7 +308,7 @@ pub(crate) fn attach(
             .owner_record_index()
             .and_then(|owner| owners.get(&(native_stream(&record.id), owner)))
             .map_or(record.record_index, |owner| owner.scope_record_index());
-        resolve(native, &sources, losses, &record.id, record_index);
+        resolve(native, &sources, losses, &record.id, record_index, None);
     }
     Ok(())
 }
@@ -335,6 +378,7 @@ fn features(native: &F3dNative, sketches: &Sketches) -> Vec<Owned> {
                     placed,
                     partial: false,
                     consumed,
+                    stated: false,
                     changes_history: false,
                 }
             })
@@ -401,11 +445,23 @@ fn read(
         .iter()
         .map(|feature| feature.scope)
         .collect::<BTreeSet<_>>();
+    let groups = features
+        .iter()
+        .filter_map(|feature| Some((feature.scope, stored_frame_group(native, sources, feature)?)))
+        .collect::<HashMap<_, _>>();
     let mut owners = timeline
         .into_iter()
         .map(|position| {
             let scope = &native.design_parameter_scopes[position];
-            let owner = resolve(native, sources, losses, &scope.id, scope.record_index);
+            let group = groups.get(&position).copied();
+            let owner = resolve(
+                native,
+                sources,
+                losses,
+                &scope.id,
+                scope.record_index,
+                group,
+            );
             (position, owner)
         })
         .collect::<HashMap<_, _>>();
@@ -462,14 +518,27 @@ fn read(
                 .or_insert(Some(&definition.id));
         }
     }
+    let bodies_of = |owner: &ProductDefinitionId| {
+        bodies_by_owner
+            .get(owner)
+            .or_else(|| (*owner == member_root).then_some(&unowned))
+    };
+    charge_kinds(native, sources, &features, &owners, bodies_of, losses);
     for (index, feature) in features.iter_mut().enumerate() {
         feature.owner = owners.remove(&feature.scope).flatten();
+        let scope = &native.design_parameter_scopes[feature.scope];
+        let stored = sources.components.get(&scope.id);
+        feature.stated = feature.owner.is_some()
+            && matches!(
+                stored,
+                Some(StoredOwner::Component(_) | StoredOwner::Unbound(_))
+            );
         // A feature whose changed bodies a later feature consumes has no
         // output body. It belongs to the definition that owns the bodies of
-        // the history that it changes.
-        let scope = &native.design_parameter_scopes[feature.scope];
+        // the history that it changes, unless its scope names the owner or it
+        // is a joint or a rigid group.
         if let (true, Some(owner), Some(holder)) = (
-            feature.outputs.is_empty(),
+            feature.outputs.is_empty() && !feature.stated && !component_context::is_joint(scope),
             &feature.owner,
             sources.changed.get(&scope.id),
         ) {
@@ -486,10 +555,17 @@ fn read(
                 moved.push((index, definition.clone()));
             }
         }
-        let owned_bodies = feature.owner.as_ref().and_then(|owner| {
-            bodies_by_owner
-                .get(owner)
-                .or_else(|| (*owner == member_root).then_some(&unowned))
+        // A feature whose scope states its owner can create and change bodies
+        // of other components: they stay its outputs. A linked scope of a
+        // Reverse Normal keeps the bodies of its own component where it names
+        // any. A joint or a rigid group keeps every output body.
+        let linked = scope
+            .reverse_normal_operation()
+            .is_some_and(|operation| operation.link.is_some());
+        let follows_outputs = !component_context::is_joint(scope);
+        let owner = feature.owner.as_ref().filter(|_| follows_outputs);
+        let owned_bodies = owner.and_then(bodies_of).filter(|owned| {
+            !feature.stated || linked && feature.outputs.iter().any(|body| owned.contains(body))
         });
         if let Some(owned_bodies) = owned_bodies {
             // The body that an `UnStitch` consumes keeps its output link and
@@ -507,7 +583,7 @@ fn read(
             // the one whose naming space holds its scope. When one product
             // definition owns every output body, that definition owns the
             // feature.
-            let output_owner = if outside == 0 {
+            let output_owner = if outside == 0 || feature.stated {
                 None
             } else {
                 let mut iter = outputs.iter();
@@ -538,8 +614,14 @@ fn read(
                 feature.owner = Some(holder.clone());
                 moved.push((index, holder));
             } else if outside != 0 && unresolved {
+                let owner = if feature.stated {
+                    "it stays in the component that its scope names, and the component of an output body is unresolved"
+                } else {
+                    feature.owner = None;
+                    "its product ownership is unresolved"
+                };
                 losses.push(F3dLossCode::ScopeOutputOwnerUnresolved.note(format!(
-                    "Feature {} retains all output body links; its product ownership is unresolved because output body membership is {}.",
+                    "Feature {} retains all output body links; {owner} because output body membership is {}.",
                     feature.id,
                     if outputs.iter().any(|body| assumed.contains(*body)) {
                         "unadmitted or assumed"
@@ -547,7 +629,6 @@ fn read(
                         "unadmitted"
                     }
                 )));
-                feature.owner = None;
             } else if outside != 0 {
                 losses.push(F3dLossCode::ScopeOutputOwnerMismatch.note(format!(
                     "Feature {} has {} output body link(s) outside its product definition; those links remain native.",
@@ -557,16 +638,30 @@ fn read(
                 feature.partial = true;
             }
         }
+        if feature.owner.is_none() && matches!(stored, Some(StoredOwner::Unbound(_))) {
+            let listed = feature
+                .sketch
+                .as_ref()
+                .and_then(|sketch| sources.listed.get(sketch));
+            feature.owner = listed.cloned();
+            continue;
+        }
         let Some((sketch, cluster)) = feature.sketch.clone().zip(feature.owner.clone()) else {
             continue;
         };
         // The sketch collection links a sketch to its component by an explicit
-        // reference; the entity-id cluster of the Sketch scope is positional.
-        // A listed sketch belongs to the Sketch feature that binds it,
-        // whichever cluster holds the scope. The first cluster to claim an
-        // unlisted sketch keeps it.
+        // reference, which outranks the owner of the Sketch scope. The first
+        // owner to claim an unlisted sketch keeps it.
         match sources.listed.get(&sketch) {
-            Some(holder) => feature.owner = Some(holder.clone()),
+            Some(holder) => {
+                if feature.stated && *holder != cluster {
+                    losses.push(F3dLossCode::ScopeSketchOwnerMismatch.note(format!(
+                        "The scope of feature {} names {cluster} as its owner, and the sketch collection that lists its sketch belongs to {holder}; the feature takes the owner of the sketch collection.",
+                        feature.id
+                    )));
+                }
+                feature.owner = Some(holder.clone());
+            }
             None => {
                 let first = claimed.entry(sketch).or_insert_with(|| cluster.clone());
                 if *first != cluster {
@@ -590,9 +685,9 @@ fn read(
 ///
 /// An input moves only when it produces and changes no body and every feature that
 /// consumes it already belongs to the new definition. The captured bodies of a
-/// base feature keep their component, and so does a sketch that a collection of
-/// another definition lists: the explicit collection reference outranks
-/// consumption.
+/// base feature keep their component, and so do a joint, a rigid group, a scope
+/// that names its owner collection, and a sketch that a collection of another
+/// definition lists: the explicit collection reference outranks consumption.
 fn follow_consumed_inputs(
     features: &mut [Owned],
     native: &F3dNative,
@@ -615,9 +710,11 @@ fn follow_consumed_inputs(
             let scope = &native.design_parameter_scopes[row.scope];
             if row.owner.as_ref() == Some(&owner)
                 || !row.outputs.is_empty()
+                || row.stated
                 || row.changes_history
                 || scope.kind() == DesignFeatureKind::BaseFeature
                 || crate::records::feature::derived_base::is_derived_base(scope)
+                || component_context::is_joint(scope)
             {
                 continue;
             }
@@ -634,18 +731,243 @@ fn follow_consumed_inputs(
     }
 }
 
+/// Charge the scopes of `owners` whose kind has no settled owner, where the owner
+/// collection names another component than the last one stored before the scope,
+/// the one of an output body, or the one that owns the history that the feature
+/// changes. `bodies_of` gives the bodies of a definition.
+fn charge_kinds<'a>(
+    native: &F3dNative,
+    sources: &Sources<'_>,
+    features: &[Owned],
+    owners: &HashMap<usize, Option<ProductDefinitionId>>,
+    bodies_of: impl Fn(&ProductDefinitionId) -> Option<&'a BTreeSet<&'a BodyId>>,
+    losses: &mut Vec<LossNote>,
+) {
+    let mut kinds = BTreeMap::<&str, usize>::new();
+    for feature in features {
+        let scope = &native.design_parameter_scopes[feature.scope];
+        let (
+            Some(stored @ (StoredOwner::Component(_) | StoredOwner::Unbound(_))),
+            Some(Some(owner)),
+        ) = (
+            sources.components.get(&scope.id),
+            owners.get(&feature.scope),
+        )
+        else {
+            continue;
+        };
+        let before = ScopeHistoryGraph::component_namespace_at(
+            &scope.id,
+            scope.record_index,
+            &native.design_component_naming_spaces,
+        );
+        let elsewhere = match before {
+            Some(ComponentHistoryNamespace::Component(before)) => {
+                *stored != StoredOwner::Component(before)
+            }
+            Some(ComponentHistoryNamespace::Aggregate) => false,
+            None => true,
+        };
+        let bodies = bodies_of(owner);
+        let outside = feature.outputs.iter().any(|body| {
+            feature.consumed.as_ref() != Some(body)
+                && bodies.is_none_or(|bodies| !bodies.contains(body))
+        });
+        let changed = feature.outputs.is_empty()
+            && sources
+                .changed
+                .get(&scope.id)
+                .is_some_and(|holder| holder.definition != *owner);
+        if (elsewhere || outside || changed) && !component_context::owner_is_settled(scope) {
+            *kinds.entry(scope.kind_name()).or_default() += 1;
+        }
+    }
+    if !kinds.is_empty() {
+        let kinds = kinds
+            .into_iter()
+            .map(|(kind, count)| format!("{kind} ({count})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        losses.push(F3dLossCode::ScopeOwnerKindAssumed.note(format!(
+            "The owner collection of the scope is assumed to name the component of these feature kinds: {kinds}."
+        )));
+    }
+}
+
+/// The component that each component definition record of `owners` defines, by
+/// scope id. A naming space, and the records before it, name their component by
+/// its root entity. A record without a naming space is told apart only where the
+/// definition record of every naming space of the stream is known, or where the
+/// stream has no naming space and the scope is that of a joint or a rigid group.
+fn stored_owners(
+    owners: HashMap<String, Option<u32>>,
+    streams: &BTreeMap<String, StreamComponents>,
+    native: &F3dNative,
+) -> HashMap<String, StoredOwner> {
+    owners
+        .into_iter()
+        .map(|(id, definition)| {
+            let stream = native_stream(&id).and_then(|stream| streams.get(stream));
+            let owner = match (definition, stream) {
+                (Some(definition), Some(stream)) => {
+                    if let Some(component) = stream.roots.get(&u64::from(definition)) {
+                        StoredOwner::Component(component.root_entity)
+                    } else if stream.root_entities.iter().all(|entity| {
+                        stream
+                            .roots
+                            .values()
+                            .any(|component| component.root_entity == *entity)
+                    }) {
+                        StoredOwner::Unbound(definition)
+                    } else {
+                        StoredOwner::Unnamed
+                    }
+                }
+                (Some(definition), None)
+                    if !native
+                        .design_component_naming_spaces
+                        .iter()
+                        .any(|space| native_stream(&space.id) == native_stream(&id))
+                        && is_joint_scope(native, &id) =>
+                {
+                    StoredOwner::Unbound(definition)
+                }
+                _ => StoredOwner::Unnamed,
+            };
+            (id, owner)
+        })
+        .collect()
+}
+
+/// Whether `id` names the scope of a joint or a rigid group.
+fn is_joint_scope(native: &F3dNative, id: &str) -> bool {
+    native
+        .design_parameter_scopes
+        .iter()
+        .any(|scope| scope.id == id && component_context::is_joint(scope))
+}
+
+/// The group of fallback-owned bodies that holds every output body of `feature`,
+/// where the scope names a component definition record without a naming space and
+/// is no joint or rigid group. The body that an `UnStitch` consumes takes no part.
+fn stored_frame_group<'a>(
+    native: &F3dNative,
+    sources: &Sources<'a>,
+    feature: &Owned,
+) -> Option<&'a ProductDefinitionId> {
+    let scope = &native.design_parameter_scopes[feature.scope];
+    let unbound = matches!(
+        sources.components.get(&scope.id),
+        Some(StoredOwner::Unbound(_))
+    );
+    if !unbound || feature.outputs.is_empty() || component_context::is_joint(scope) {
+        return None;
+    }
+    sources
+        .definitions
+        .iter()
+        .filter(|definition| crate::ids::is_stored_frame_group(&definition.id))
+        .find(|definition| {
+            feature.outputs.iter().all(|body| {
+                feature.consumed.as_ref() == Some(body) || definition.bodies.contains(body)
+            })
+        })
+        .map(|definition| &definition.id)
+}
+
+/// The definition of the component definition record `record`, which binds no
+/// naming space, as the owner of the scope `id`; without one, the assumed
+/// `group`.
+fn unbound_owner(
+    native: &F3dNative,
+    sources: &Sources<'_>,
+    losses: &mut Vec<LossNote>,
+    id: &str,
+    record: u32,
+    group: Option<&ProductDefinitionId>,
+) -> Option<ProductDefinitionId> {
+    let owner = native_stream(id)
+        .map(|stream| crate::ids::neutral_component_record_id(stream, u64::from(record)))
+        .filter(|owner| {
+            sources
+                .definitions
+                .iter()
+                .any(|definition| definition.id == *owner)
+        });
+    if owner.is_none() {
+        let reading = if let Some(group) = group {
+            format!("The stored-frame group {group} that holds every output body is assumed to own its feature.")
+        } else if is_joint_scope(native, id) {
+            "A connector without an occurrence path is read in the definition of the design."
+                .to_owned()
+        } else {
+            "Its feature leaves the component out, except a Sketch feature whose sketch a collection lists.".to_owned()
+        };
+        losses.push(F3dLossCode::ScopeOwnerUnresolved.note(format!(
+            "Scope {id} product ownership unresolved: its owner collection names the component definition record {record}, which has no component naming space and no product definition. {reading}"
+        )));
+    }
+    owner.or_else(|| group.cloned())
+}
+
+/// The definition that owns the record `record_index` named `id`: for a scope,
+/// that of the component whose owner collection lists it. For another record,
+/// and for a scope that names none and is no joint or rigid group, it is that of
+/// the last component stored before the record. `group` is the owner that a scope
+/// takes where the component that it names has no definition.
 fn resolve(
     native: &F3dNative,
     sources: &Sources<'_>,
     losses: &mut Vec<LossNote>,
     id: &str,
     record_index: u32,
+    group: Option<&ProductDefinitionId>,
 ) -> Option<ProductDefinitionId> {
     let namespace = ScopeHistoryGraph::component_namespace_at(
         id,
         record_index,
         &native.design_component_naming_spaces,
     );
+    let stored = sources.components.get(id).filter(|_| {
+        namespace != Some(ComponentHistoryNamespace::Aggregate)
+            || (native_stream(id)
+                .is_some_and(|stream| registers_several_components(&native.design_types, stream))
+                && is_joint_scope(native, id))
+    });
+    let namespace = match stored {
+        Some(StoredOwner::Component(component)) => {
+            Some(ComponentHistoryNamespace::Component(*component))
+        }
+        Some(StoredOwner::Unbound(record)) => {
+            return unbound_owner(native, sources, losses, id, *record, group)
+        }
+        Some(StoredOwner::Unnamed) => {
+            if let Some(component) = sole_component(
+                &native.design_component_naming_spaces,
+                &native.design_types,
+                id,
+            ) {
+                Some(ComponentHistoryNamespace::Component(component))
+            } else if is_joint_scope(native, id) {
+                losses.push(F3dLossCode::AssemblyJointOwnerUnread.note(format!(
+                    "Scope {id} names no owner collection of one component; its feature leaves the component out, and a connector without an occurrence path is read in the definition of the design."
+                )));
+                return None;
+            } else {
+                losses.push(if namespace.is_some() {
+                    F3dLossCode::ScopeOwnerPositionAssumed.note(format!(
+                        "Scope {id} names no owner collection of one component; its owner is assumed from the last component stored before it or from the bodies that it changes."
+                    ))
+                } else {
+                    F3dLossCode::ScopeOwnerUnresolved.note(format!(
+                        "Scope {id} names no owner collection of one component, and no component is stored before it."
+                    ))
+                });
+                namespace
+            }
+        }
+        None => namespace,
+    };
     let mut candidates = BTreeSet::new();
     match namespace {
         Some(ComponentHistoryNamespace::Component(record)) => {
@@ -679,10 +1001,14 @@ fn resolve(
         } else {
             "multiple-definitions"
         };
-        losses.push(
-            F3dLossCode::ScopeOwnerUnresolved
-                .note(format!("Scope {id} product ownership unresolved: {cause}.")),
-        );
+        let assumed = if is_joint_scope(native, id) {
+            " A connector without an occurrence path is read in the definition of the design."
+        } else {
+            ""
+        };
+        losses.push(F3dLossCode::ScopeOwnerUnresolved.note(format!(
+            "Scope {id} product ownership unresolved: {cause}.{assumed}"
+        )));
         None
     };
     owner

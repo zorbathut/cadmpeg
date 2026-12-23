@@ -1716,7 +1716,19 @@ The first closing reference run identifies a direct contained child by its local
 
 **Conflict.** None.
 
-**Note.** The zero-count path selects the current document root. Its identity GUIDs remain native.
+**Note.** The zero-count path selects the component that owns the scope. Its identity GUIDs remain native.
+
+### DR-4317. Placement of the component origin in a rigid group
+
+**Question.** In which occurrence does the origin of the component that owns a rigid group stand, where several occurrences place the component and no single one of them holds other members of the group?
+
+**Known.** The zero-count path of the origin names no occurrence. The decoder assumes the first occurrence with the identity world pose. Without such an occurrence, it assumes the first occurrence, and the origin gives the other members no pose. In a member design of an archive, the origin gives the other members no pose in either case. The decoder charges `assembly.rigid-group-origin-unplaced` in both cases.
+
+**Need.** A rigid group of a component that connects its origin and a part, with the part then moved out of the component and the component placed a second time. Compare the pose of the part with the two placements.
+
+**Conflict.** None.
+
+**Note.** None.
 
 ### DR-4277. Kind codes of an as-built joint record without freedoms
 
@@ -1725,6 +1737,18 @@ The first closing reference run identifies a direct contained child by its local
 **Known.** `f3d.md` "Assembly operands" gives the place of the kind code in joint records of versions 3 to 6, the code `11` of a rigid group for all of them, and the code `0` of a joint for versions 4 to 6. The decoder reads the code `0` of a two-member version-3 record as a rigid joint and charges `assembly.rigid-joint-assumed`. It reads a two-member scope with another code, or with a joint record outside that grammar, as a rigid group and charges `assembly.rigid-group-assumed`. It charges the same loss for a scope of more than two members with a kind code other than `11`, and keeps the code in the native record.
 
 **Need.** A save with a version-3 joint record of one rigid as-built joint. A save with an `As-built` scope without freedoms whose joint record stores another code.
+
+### DR-4329. Owner of the feature kinds without a component readback
+
+**Question.** Is the component that the owner collection of a scope names the component of the feature for every scope kind? In a Design stream that registers a component whose naming space has no context binding, does the root definition stand for the one bound component, and does the stored-frame group hold the bodies of the component without a binding?
+
+**Known.** `f3d.md` "Owner of a scope" gives the reference. The kinds `Arrange`, `As-built`, `Assemble`, `Base Feature`, `C-Pattern`, `Chamfer`, `CoilPrimitive`, `Combine`, `CopyPaste`, `CopyPasteBodies`, `CutPaste`, `CutPasteBodies`, `DeleteFace`, `Draft`, `Extrude`, `Fillet`, `GeometricRelationship`, `JointOrigin`, `Loft`, `Mirror`, `MotionLink`, `Move`, `OffsetFaces`, `Pipe`, `R-Pattern`, `RemoveBody`, `Revolve`, `Sketch`, `Split`, `Sweep`, `Thread` and `WorkPlane` have that component. The decoder applies the rule to every kind. For another kind, it charges `scope.owner-kind-assumed` where the last component stored before the scope is a different one, where an output body of the feature is not a body of that component, or where the history that the feature changes belongs to another component. A component definition record can bind no component naming space, and its component can have no product definition.
+
+**Need.** The parent component of features of the other kinds, in designs where another component is stored last before the scope, holds the output bodies, or owns the history that the feature changes. A design whose stream registers a component without a context binding, with the root component and the parent component of each feature and body.
+
+**Conflict.** None.
+
+**Note.** A scope whose owner collection has no context directly before it takes the last component stored before it, or the component that owns the bodies that it makes or changes, and charges `scope.owner-position-assumed`. A scope that names a component without a product definition takes the stored-frame group that holds every output body, and charges `scope.owner-unresolved`. A feature of the one bound component takes the root definition, and `assembly.component-naming-space-unbound` names that assumption.
 
 ### DR-110. Version-4 rigid-group member locators
 

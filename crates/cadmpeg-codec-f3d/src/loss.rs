@@ -105,8 +105,17 @@ pub(crate) enum F3dLossCode {
     OperationPoseVersionAssumed,
     /// The pose of a table of an unsettled form that names containing occurrences is read in the root component frame, and the stored placement does not confirm it.
     OperationPoseFrameAssumed,
-    /// A scope namespace has no unique neutral product definition.
+    /// A scope namespace has no unique neutral product definition. The group of
+    /// fallback-owned bodies that holds every output body of the scope is assumed
+    /// to own its feature where the scope names a component without a definition.
     ScopeOwnerUnresolved,
+    /// Scopes whose owner collection names no single component: their features
+    /// take the last component stored before them, or the one that owns the
+    /// bodies that they change.
+    ScopeOwnerPositionAssumed,
+    /// Feature kinds whose component is read from the owner collection by the
+    /// rule that other kinds settle.
+    ScopeOwnerKindAssumed,
     /// A history output body belongs to another product definition.
     ScopeOutputOwnerMismatch,
     /// Unadmitted or assumed output membership prevents a unique history product owner.
@@ -274,7 +283,8 @@ pub(crate) enum F3dLossCode {
     /// definition states.
     ComponentPropertiesUnplaced,
     /// Registered component entities with no context-UUID binding in this
-    /// document; their naming spaces are dropped.
+    /// document; their naming spaces are dropped, and the root definition is
+    /// assumed to stand for the one bound component of a stream.
     ComponentNamingSpaceUnbound,
     ComponentReferenceContextAssumed,
     /// An empty-path root frame has no decoded component-definition reference.
@@ -332,6 +342,16 @@ pub(crate) enum F3dLossCode {
     /// An `As-built` scope stated as a rigid group, whose joint record holds no
     /// kind code of a rigid group.
     AssemblyRigidGroupAssumed,
+    /// Joint and rigid-group scopes whose owner collection names no single
+    /// component: their features leave the component out.
+    AssemblyJointOwnerUnread,
+    /// Rigid groups whose component has no path to each member: the member
+    /// paths start at the scope's definition and the component is left out.
+    AssemblyRigidGroupComponentOmitted,
+    /// Rigid groups that connect the origin of a component whose occurrence is
+    /// open: several place it and no single one of them holds other members, or
+    /// none places it.
+    AssemblyRigidGroupOriginUnplaced,
     /// Projected Design assembly joints whose motion record stores a
     /// suppression, a lock, or a light bulb that is off, which the assembly
     /// joint does not state.
@@ -1736,6 +1756,8 @@ impl F3dLossCode {
             Self::SceneOverrideAmbiguous => "scene.override-ambiguous",
             Self::SceneOverrideUnbound => "scene.override-unbound",
             Self::ScopeOwnerUnresolved => "scope.owner-unresolved",
+            Self::ScopeOwnerPositionAssumed => "scope.owner-position-assumed",
+            Self::ScopeOwnerKindAssumed => "scope.owner-kind-assumed",
             Self::ScopeOutputOwnerMismatch => "scope.output-owner-mismatch",
             Self::ScopeOutputOwnerUnresolved => "scope.output-owner-unresolved",
             Self::ScopeSketchOwnerMismatch => "scope.sketch-owner-mismatch",
@@ -1860,6 +1882,9 @@ impl F3dLossCode {
             Self::AssemblyRigidGroupMajorityAssumed => "assembly.rigid-group-majority-assumed",
             Self::AssemblyRigidJointAssumed => "assembly.rigid-joint-assumed",
             Self::AssemblyRigidGroupAssumed => "assembly.rigid-group-assumed",
+            Self::AssemblyJointOwnerUnread => "assembly.joint-owner-unread",
+            Self::AssemblyRigidGroupComponentOmitted => "assembly.rigid-group-component-omitted",
+            Self::AssemblyRigidGroupOriginUnplaced => "assembly.rigid-group-origin-unplaced",
             Self::AssemblyJointActivationAssumed => "assembly.joint-activation-assumed",
             Self::AssemblyJointStateNative => "assembly.joint-state-native",
             Self::AssemblyJointSuppressionConflict => "assembly.joint-suppression-conflict",
@@ -2845,6 +2870,8 @@ impl F3dLossCode {
             Self::WriterDesignRecordOmitted => Severity::Warning,
             Self::WriterAppearanceGuidAllocated => Severity::Warning,
             Self::ScopeOwnerUnresolved
+            | Self::ScopeOwnerPositionAssumed
+            | Self::ScopeOwnerKindAssumed
             | Self::ScopeOutputOwnerUnresolved
             | Self::OperationPoseApplied
             | Self::OperationPosePathOrdinalAssumed
@@ -2994,6 +3021,9 @@ impl F3dLossCode {
             | Self::AssemblyRigidGroupMajorityAssumed
             | Self::AssemblyRigidJointAssumed
             | Self::AssemblyRigidGroupAssumed
+            | Self::AssemblyJointOwnerUnread
+            | Self::AssemblyRigidGroupComponentOmitted
+            | Self::AssemblyRigidGroupOriginUnplaced
             | Self::AssemblyJointActivationAssumed
             | Self::AssemblyJointStateNative
             | Self::AssemblyJointSuppressionConflict
@@ -3620,6 +3650,8 @@ impl F3dLossCode {
             | Self::KernelCarrierUnparseable
             | Self::TsplineRecordUntyped => LossTaxonomy::RecordNotTyped,
             Self::ScopeOwnerUnresolved
+            | Self::ScopeOwnerPositionAssumed
+            | Self::ScopeOwnerKindAssumed
             | Self::ConstructionClosingFlagAssumed
             | Self::SketchFixedPointAssumed
             | Self::SketchCurveTailConstructionAssumed
@@ -4139,6 +4171,9 @@ impl F3dLossCode {
             | Self::AssemblyRigidGroupMajorityAssumed
             | Self::AssemblyRigidJointAssumed
             | Self::AssemblyRigidGroupAssumed
+            | Self::AssemblyJointOwnerUnread
+            | Self::AssemblyRigidGroupComponentOmitted
+            | Self::AssemblyRigidGroupOriginUnplaced
             | Self::AssemblyJointActivationAssumed
             | Self::AssemblyJointStateNative
             | Self::AssemblyJointSuppressionConflict
@@ -4441,6 +4476,8 @@ mod tests {
                 "assembly.operation-table-version-assumed",
                 "assembly.operation-table-frame-assumed",
                 "scope.owner-unresolved",
+                "scope.owner-position-assumed",
+                "scope.owner-kind-assumed",
                 "scope.output-owner-mismatch",
                 "scope.output-owner-unresolved",
                 "scope.sketch-owner-mismatch",
@@ -4542,6 +4579,9 @@ mod tests {
                 "assembly.rigid-group-majority-assumed",
                 "assembly.rigid-joint-assumed",
                 "assembly.rigid-group-assumed",
+                "assembly.joint-owner-unread",
+                "assembly.rigid-group-component-omitted",
+                "assembly.rigid-group-origin-unplaced",
                 "assembly.joint-state-native",
                 "assembly.joint-suppression-conflict",
                 "assembly.joint-suppression-assumed",
