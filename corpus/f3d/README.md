@@ -44,6 +44,15 @@ Built through the Fusion API in Fusion `2706.1.17` and exported without a cloud 
 | --- | --- |
 | `joint_to_component_origin.f3d` | Rigid joint of `Sub` between `Sub:1+A:1` and the origin of `Sub`, which Fusion reads at `(50, 20, 10) mm` |
 
+### Motion links
+
+Built through the Fusion API in Fusion `2706.1.17` and exported without a cloud save. Component `A` is a `40 × 30 × 10 mm` box; component `B` is a `10 mm` cube with the occurrences `B:1` and `B:2`. The revolute joint `Revolute 1` connects `B:1` to `A:1`, and the revolute as-built joint `Revolute 2` connects `B:2` to `A:1`. A motion link couples `30°` of the first joint to `60°` of the second. The API read back the two joints, the two values and `isReversed`.
+
+| File | Description |
+| --- | --- |
+| `motion_link_same_direction.f3d` | `isReversed` is false |
+| `motion_link_reversed.f3d` | `isReversed` is true |
+
 ### Component mirror after the removal of a nested component
 
 Built through the Fusion API in Fusion `2706.1.17` (`mirror_component_with_removed_child.f3d`). Component `Outer` (`20 × 10 × 5 mm` box) holds `Inner` (`6 mm` cube) and `Inner2` (`4 mm` cube). `Inner` is added to the root as `Inner:2`, and `Inner:1` is removed from `Outer`. A component mirror of `Outer:1` across `x = 50 mm` follows.
