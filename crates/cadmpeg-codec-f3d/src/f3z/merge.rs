@@ -962,7 +962,12 @@ fn project_operation_poses_around(
         &earlier,
     )?;
     let mut assumed_frames = std::mem::take(&mut second.assumed_frames);
-    assumed_frames.extend(first.assumed_frames.intersection(&second.kept).cloned());
+    assumed_frames.extend(
+        first
+            .assumed_frames
+            .into_iter()
+            .filter(|(definition, _)| second.kept.contains(definition)),
+    );
     crate::xref_compose::operation_pose::charge_assumed_frames(&assumed_frames, losses);
     second.occurrences.extend(first.occurrences);
     protected.extend(second.occurrences.iter().cloned());
