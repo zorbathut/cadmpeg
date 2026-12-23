@@ -2479,17 +2479,17 @@ A compact Sketch-point termination of an Extrude is tracked in DR-480.
 
 **Note.** The F3Z reader reads each followed source member as a definition that no occurrence places, and links the stored feature of a derive scope to it and removes the source omission from `feature.design-operand-omitted` for it. A frame omission remains until its frame is resolved. A derive scope whose feature does not project as a stored feature stays native and keeps the loss. The decoder projects the derived base scopes that name one owner as one feature at the owner's timeline position when the owner is a timeline item that no scope occupies and no other feature claims, no scope of the group holds its own timeline position, the scopes' history states chain, and no derived base scope without an owner reference continues or precedes the chain. The feature lists the group's record indices in its `derived_base_scopes` source property. Of several source-pair scopes of one owner, the one scope whose result body only the history holds takes the owner's timeline position, and `feature.design-operand-omitted` names the bodies of the other components. A one-body source-pair scope that takes its owner's timeline position projects as a Base Feature over the body that its history states make, current or consumed, and reports `feature.design-operand-omitted` for the source and the frame. Its local frame and mirror plane remain unresolved. Unresolved derived base operations remain native or retain a stored result snapshot with `feature.design-operand-omitted`. Component context bindings identify the result owners of such scopes. The source-body and source-frame joins require the derivation references independently of those owner bindings.
 
-### DR-552. Sphere frame assumptions and unresolved placement references
+### DR-552. Sphere and torus frame assumptions and unresolved placement references
 
-**Question.** Which typed prefix applies when its leading padding byte is absent, how do unresolved local-frame markers and placement flags change a sphere centre, and which support frame applies when its reference is unresolved?
+**Question.** Which typed prefix applies when its leading padding byte is absent, how do unresolved local-frame markers and placement flags change a sphere centre or a torus frame, and which support frame applies when its reference is unresolved? Which circle does the major diameter of a torus measure at a position greater than two?
 
-**Known.** Reference-placed spheres retain a diameter owner, result operation, and placement reference. Placement constructions carry a solved matrix or an identity marker. Sphere axis rotation preserves its shape.
+**Known.** Reference-placed spheres retain a diameter owner, result operation, and placement reference. Placement constructions carry a solved matrix or an identity marker. Sphere axis rotation preserves its shape. A torus stores the same placement reference and marked local frame, and position values zero to two are defined.
 
-**Need.** Controlled saves with one-byte-short typed prefixes, nonzero placement flags and a changed sphere centre, and a reference-placed sphere with a resolvable external placement.
+**Need.** Controlled saves with one-byte-short typed prefixes, nonzero placement flags and a changed sphere centre or torus frame, a reference-placed sphere with a resolvable external placement, and a torus with a position greater than two.
 
 **Conflict.** None.
 
-**Note.** The decoder reads a one-byte-short typed prefix with `feature.sphere-prefix-framing-assumed`. It uses the stored solved frame with `feature.sphere-placement-flags-assumed` when its flags are unresolved. It applies an identity support frame with `feature.sphere-placement-frame-assumed` when the referenced frame has no unique usable local definition. It preserves a rigid local matrix with `feature.sphere-local-matrix-framing-assumed` when its marker is unresolved, and applies identity with `feature.sphere-local-frame-assumed` when the local pose is unusable.
+**Note.** The decoder reads a one-byte-short typed prefix with `feature.sphere-prefix-framing-assumed`. It uses the stored solved frame with `feature.sphere-placement-flags-assumed` when its flags are unresolved. It applies an identity support frame with `feature.sphere-placement-frame-assumed` when the referenced frame has no unique usable local definition. It preserves a rigid local matrix with `feature.sphere-local-matrix-framing-assumed` when its marker is unresolved, and applies identity with `feature.sphere-local-frame-assumed` when the local pose is unusable. A torus charges `feature.torus-placement-flags-assumed`, `feature.torus-placement-frame-assumed`, and `feature.torus-local-frame-assumed` for the same three readings of its placement flags, placement reference, and local-frame marker. A torus whose local matrix is not rigid stays native. A position greater than two is read as zero with `feature.torus-position-assumed`, and the native option `f3d:torus_position` holds its value.
 
 ### DR-551. Sphere diameter references with incomplete ownership
 
@@ -3075,7 +3075,7 @@ The same two-edge ambiguity can remain after the candidate-boundary, deletion, a
 
 **Question.** Which timeline item ends a hidden body that a listed `Combine` or join `Extrude` selects, when the consumed run of that scope omits the body and no other timeline item is known to consume it?
 
-**Known.** `f3d.md` §3.1 "The paired untyped Body-container membership" gives the consumed runs of the `Extrude` and `Combine` scopes and the conditions that put the body outside the current model. A consumed run omits a body that its scope keeps. A `Loft`, `Revolve`, `BoxPrimitive`, or `DeleteFace` scope can store a consumed run, and the decoder does not read it.
+**Known.** `f3d.md` §3.1 "The paired untyped Body-container membership" gives the consumed runs of the `Extrude`, `Combine`, solid primitive, `CoilPrimitive`, and `Pipe` scopes and the conditions that put the body outside the current model. A consumed run omits a body that its scope keeps. A `Loft`, `Revolve`, or `DeleteFace` scope can store a consumed run, and the decoder does not read it.
 
 **Need.** The consumed runs of the other scope families, and a design whose hidden body is omitted by every one of these runs, with the bodies that Fusion shows after each item.
 
@@ -3672,7 +3672,7 @@ DR-481 tracks a Chamfer group with two bounded-face members and a nonempty trans
 
 **Question.** What do the `isInferredXAxis` and `isInferredZAxis` bytes of a placement construction state, and does a nonzero value change the plane that the stored matrix of a `WorkPlane` placement gives?
 
-**Known.** `f3d.md` §3.1 "A `Sketch` scope joined" gives the member positions and the solved plane of a `WorkPlane` placement whose two bytes are zero. Each byte holds a value from 0 through 255, and the two bytes vary independently. The class-pair `WorkPlane` placement frames of §3.1 hold the two bytes at offsets 45 and 46, or at offsets 62 and 63 in the direct forms. The opaque little-endian u16 of a frame stores both bytes, the class-290/262 frame stores 1 and 1, and the class-364/264 321-byte frames store 0 and 1, or `0xcc` and `0xcd`. The decoder takes the stored matrix or identity marker of a registered `WorkPlane` placement, and the matrix of a class-pair frame, as the solved frame for every value of the two bytes. It reports `work-plane.inferred-axis-assumed` when either byte is nonzero. A named-cylinder frame requires both bytes to be zero.
+**Known.** `f3d.md` §3.1 "A `Sketch` scope joined" gives the member positions and the solved plane of a `WorkPlane` placement whose two bytes are zero. Each byte holds a value from 0 through 255, and the two bytes vary independently. The class-pair `WorkPlane` placement frames of §3.1 hold the two bytes at offsets 45 and 46, or at offsets 62 and 63 in the direct forms. The opaque little-endian u16 of a frame stores both bytes, the class-290/262 frame stores 1 and 1, and the class-364/264 321-byte frames store 0 and 1, or `0xcc` and `0xcd`. The decoder takes the stored matrix or identity marker of a registered `WorkPlane` placement, and the matrix of a class-pair frame, as the solved frame for every value of the two bytes. It reports `work-plane.inferred-axis-assumed` when either byte is nonzero.
 
 **Need.** Saves of one `WorkPlane` that change one construction input at a time, each recording both bytes and the plane position that the application reports.
 
@@ -4913,25 +4913,17 @@ In the leading-flag form, a placement set when the occurrence is created is its 
 
 **Note.** The decoder applies the compact discriminator meanings and reports `feature.coil-short-controls-assumed`. It retains signed driving dimensions and the checked solved placement. An unbound placement remains native. A missing or ambiguous target group retains the Coil with an unresolved Boolean selection and reports `feature.design-operand-omitted`.
 
-### DR-813. Cylinder support-local frame and reference roles
+### DR-813. Compact Cylinder base frame and inferred-axis bytes of a support
 
-**Question.** Which extended Cylinder configurations use a different base frame, and what does the counted reference select?
+**Question.** Does the compact extended Cylinder form place its base at the origin of the support frame, and what do nonzero inferred-x and inferred-z bytes of a Cylinder support placement state?
 
-**Known.** The extended scope stores a counted reference and a separate support placement target. The expanded form also stores a rigid matrix. The support frame composed on the left of this matrix agrees with the saved cylinder axis and transverse centre in resolved cases.
+**Known.** The compact form stores byte `0x01` in place of the zero byte before the matrix, and no matrix. A placement construction uses the same marker for an identity matrix. The inferred-axis bytes of a support placement hold values from 0 through 255. The support frame composed on the left of the local matrix agrees with the cylinder that the stored BREP history holds, in axis, both end centres, and radius, for nonzero values of either byte.
 
-**Need.** Controlled saves that vary the support frame, base centre, and selected construction independently, and a cylinder whose support placement stores nonzero inferred-x and inferred-z fields.
+**Need.** A cylinder that stores the compact form, with its base centre and axis read back. Two saves of one cylinder whose support placements store different inferred-axis bytes.
 
-**Note.** The decoder uses the support frame directly for the compact form and composes it on the left of the local matrix for the expanded and typed forms. Both readings report `feature.cylinder-local-frame-assumed`. A support placement with a nonzero inferred-axis field supplies no frame, and the cylinder reports `feature.cylinder-placement-unbound`. The native construction retains the counted reference and any local matrix.
+**Conflict.** None.
 
-### DR-4116. Cylinder references outside the five cylinder members
-
-**Question.** What do the ordered references outside the five cylinder members and the optional counted run of a matrix-form `CylinderPrimitive` name?
-
-**Known.** A seven-member table holds a two-member group, and the counted reference names its first member. An eight-member join table holds three references before the cylinder members, and its optional counted run names the first of them; its counted reference names a record outside the ordered table.
-
-**Need.** Controlled saves of a cylinder joined to one body, joined to two bodies, and cut from a body, with the target bodies read back.
-
-**Note.** The decoder reads the cylinder members, the counted reference and the matrix, and keeps the other references in the ordered reference table.
+**Note.** The decoder uses the support frame as the base frame of the compact form, and it uses the stored support frame for every value of the two bytes. It reports `feature.cylinder-local-frame-assumed` for the compact form and for a nonzero inferred-axis byte.
 
 ### DR-596. BoundaryFill cell on recompute
 

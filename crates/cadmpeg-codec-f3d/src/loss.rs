@@ -154,6 +154,9 @@ pub(crate) enum F3dLossCode {
     /// A cylinder primitive has no unique checked solved placement.
     CylinderPlacementUnbound,
     CylinderLocalFrameAssumed,
+    /// A CylinderPrimitive scope whose runs of created, consumed, and target
+    /// bodies do not read.
+    CylinderBodiesUnparsed,
     SpherePrefixFramingAssumed,
     SpherePlacementFlagsAssumed,
     SphereLocalMatrixFramingAssumed,
@@ -161,6 +164,10 @@ pub(crate) enum F3dLossCode {
     SpherePlacementFrameAssumed,
     SphereDiameterOwnerAssumed,
     SphereDiameterSourceAssumed,
+    TorusPlacementFrameAssumed,
+    TorusPlacementFlagsAssumed,
+    TorusLocalFrameAssumed,
+    TorusPositionAssumed,
 
     /// A construction tracking path has no matching indexed type registration.
     ConstructionTrackingPathUntyped,
@@ -1762,6 +1769,7 @@ impl F3dLossCode {
             Self::WorkPlaneInputRolesUnchecked => "work-plane.input-roles-unchecked",
             Self::CylinderPlacementUnbound => "feature.cylinder-placement-unbound",
             Self::CylinderLocalFrameAssumed => "feature.cylinder-local-frame-assumed",
+            Self::CylinderBodiesUnparsed => "feature.cylinder-bodies-unparsed",
             Self::SpherePrefixFramingAssumed => "feature.sphere-prefix-framing-assumed",
             Self::SpherePlacementFlagsAssumed => "feature.sphere-placement-flags-assumed",
             Self::SphereLocalMatrixFramingAssumed => "feature.sphere-local-matrix-framing-assumed",
@@ -1769,6 +1777,10 @@ impl F3dLossCode {
             Self::SpherePlacementFrameAssumed => "feature.sphere-placement-frame-assumed",
             Self::SphereDiameterOwnerAssumed => "feature.sphere-diameter-owner-assumed",
             Self::SphereDiameterSourceAssumed => "feature.sphere-diameter-source-assumed",
+            Self::TorusPlacementFrameAssumed => "feature.torus-placement-frame-assumed",
+            Self::TorusPlacementFlagsAssumed => "feature.torus-placement-flags-assumed",
+            Self::TorusLocalFrameAssumed => "feature.torus-local-frame-assumed",
+            Self::TorusPositionAssumed => "feature.torus-position-assumed",
 
             Self::ConstructionTrackingPathUntyped => "feature.tracking-path-untyped",
             Self::ConstructionClosingFlagAssumed => "feature.construction-closing-flag-assumed",
@@ -2906,6 +2918,7 @@ impl F3dLossCode {
             | Self::WorkPlaneInputRolesUnchecked
             | Self::CylinderPlacementUnbound
             | Self::CylinderLocalFrameAssumed
+            | Self::CylinderBodiesUnparsed
             | Self::SpherePrefixFramingAssumed
             | Self::SpherePlacementFlagsAssumed
             | Self::SphereLocalMatrixFramingAssumed
@@ -2913,6 +2926,10 @@ impl F3dLossCode {
             | Self::SpherePlacementFrameAssumed
             | Self::SphereDiameterOwnerAssumed
             | Self::SphereDiameterSourceAssumed
+            | Self::TorusPlacementFrameAssumed
+            | Self::TorusPlacementFlagsAssumed
+            | Self::TorusLocalFrameAssumed
+            | Self::TorusPositionAssumed
             | Self::PlacementConstructionUntyped
             | Self::ConstructionTrackingPathUntyped
             | Self::ConstructionClosingFlagAssumed
@@ -3790,6 +3807,7 @@ impl F3dLossCode {
             | Self::WorkPlaneInputRolesUnchecked
             | Self::CylinderPlacementUnbound
             | Self::CylinderLocalFrameAssumed
+            | Self::CylinderBodiesUnparsed
             | Self::SpherePrefixFramingAssumed
             | Self::SpherePlacementFlagsAssumed
             | Self::SphereLocalMatrixFramingAssumed
@@ -3797,6 +3815,10 @@ impl F3dLossCode {
             | Self::SpherePlacementFrameAssumed
             | Self::SphereDiameterOwnerAssumed
             | Self::SphereDiameterSourceAssumed
+            | Self::TorusPlacementFrameAssumed
+            | Self::TorusPlacementFlagsAssumed
+            | Self::TorusLocalFrameAssumed
+            | Self::TorusPositionAssumed
             | Self::FeaturePointDirectionInputsUnrepresented
             | Self::HoleParametersIndependentAssumed
             | Self::HoleExtentLeadingWordAssumed
@@ -4461,6 +4483,7 @@ mod tests {
                 "work-plane.input-roles-unchecked",
                 "feature.cylinder-placement-unbound",
                 "feature.cylinder-local-frame-assumed",
+                "feature.cylinder-bodies-unparsed",
                 "feature.sphere-prefix-framing-assumed",
                 "feature.sphere-placement-flags-assumed",
                 "feature.sphere-local-matrix-framing-assumed",
@@ -4468,6 +4491,10 @@ mod tests {
                 "feature.sphere-placement-frame-assumed",
                 "feature.sphere-diameter-owner-assumed",
                 "feature.sphere-diameter-source-assumed",
+                "feature.torus-placement-frame-assumed",
+                "feature.torus-placement-flags-assumed",
+                "feature.torus-local-frame-assumed",
+                "feature.torus-position-assumed",
                 "feature.tracking-path-untyped",
                 "feature.construction-closing-flag-assumed",
                 "sketch.fixed-point-assumed",
