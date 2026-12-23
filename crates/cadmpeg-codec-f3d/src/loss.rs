@@ -334,8 +334,14 @@ pub(crate) enum F3dLossCode {
     /// joint does not state.
     AssemblyJointStateNative,
     /// Occurrences without a stated grounding, because their document has a
-    /// pin feature whose occurrence stays native.
+    /// pin feature whose occurrence stays native, or a pin on an occurrence
+    /// inside a linked design, whose grounding does not include the pin.
     AssemblyOccurrencePinNative,
+    /// A pin feature without a read state, assumed to be in force.
+    AssemblyOccurrencePinStateAssumed,
+    /// A nested occurrence that a pin holds against the whole design and that
+    /// is not grounded to its parent. The grounding states no frame.
+    AssemblyOccurrencePinFrameNative,
     /// A joint feature that its configuration states as active and whose motion
     /// record suppresses the joint. The feature keeps the configured state.
     AssemblyJointSuppressionConflict,
@@ -1852,6 +1858,8 @@ impl F3dLossCode {
             Self::AssemblyJointActivationAssumed => "assembly.joint-activation-assumed",
             Self::AssemblyJointStateNative => "assembly.joint-state-native",
             Self::AssemblyOccurrencePinNative => "assembly.occurrence-pin-native",
+            Self::AssemblyOccurrencePinStateAssumed => "assembly.occurrence-pin-state-assumed",
+            Self::AssemblyOccurrencePinFrameNative => "assembly.occurrence-pin-frame-native",
             Self::AssemblyJointSuppressionConflict => "assembly.joint-suppression-conflict",
             Self::AssemblyJointSuppressionAssumed => "assembly.joint-suppression-assumed",
             Self::AssemblyTailMarkerAssumed => "assembly.tail-marker-assumed",
@@ -2983,6 +2991,8 @@ impl F3dLossCode {
             | Self::AssemblyJointActivationAssumed
             | Self::AssemblyJointStateNative
             | Self::AssemblyOccurrencePinNative
+            | Self::AssemblyOccurrencePinStateAssumed
+            | Self::AssemblyOccurrencePinFrameNative
             | Self::AssemblyJointSuppressionConflict
             | Self::AssemblyJointSuppressionAssumed
             | Self::AssemblyTailMarkerAssumed
@@ -4122,6 +4132,8 @@ impl F3dLossCode {
             | Self::AssemblyJointActivationAssumed
             | Self::AssemblyJointStateNative
             | Self::AssemblyOccurrencePinNative
+            | Self::AssemblyOccurrencePinStateAssumed
+            | Self::AssemblyOccurrencePinFrameNative
             | Self::AssemblyJointSuppressionConflict
             | Self::AssemblyJointSuppressionAssumed
             | Self::AssemblyTailMarkerAssumed
@@ -4524,6 +4536,8 @@ mod tests {
                 "assembly.rigid-group-assumed",
                 "assembly.joint-state-native",
                 "assembly.occurrence-pin-native",
+                "assembly.occurrence-pin-state-assumed",
+                "assembly.occurrence-pin-frame-native",
                 "assembly.joint-suppression-conflict",
                 "assembly.joint-suppression-assumed",
                 "assembly.tail-marker-assumed",
