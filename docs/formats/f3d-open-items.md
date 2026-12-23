@@ -1540,16 +1540,6 @@ In a design with three solid bodies, records 193 to 200 are the further design b
 
 **Note.** The operand takes the slot on which the operands with its recipe identity agree, and reports `history.body-recipe-history-inferred` with the histories of these operands.
 
-### DR-4065G. `SplitFace` tool-group members selecting Sketch curves
-
-**Question.** How does a `SplitFace` tool-group member whose selection names a Sketch curve state the splitting face or extrusion direction?
-
-**Known.** A `SplitFace` tool group can contain members that select Sketch curves directly rather than planar faces or construction planes. When a member resolves to no splitting face, the tool group retains its native picks.
-
-**Need.** Controlled saves of `SplitFace` using a single sketch line, a closed sketch profile, and an offset sketch plane as splitting tools, comparing the tool-group members and projection-direction fields.
-
-**Note.** Unresolved Sketch-curve tool members report `feature.split-tool-face-unresolved`.
-
 ### DR-4065H. `CoilPrimitive` placement selection identity
 
 **Question.** Which record confirms that a `CoilPrimitive` placement selection's sole persistent identity names a registered origin plane rather than a construction plane or planar face?

@@ -1086,11 +1086,12 @@ fn split(
 
 /// The tool that `group` selects: the plane of its one datum or principal
 /// entity, else its members. The stored choice to extend the tool does not
-/// change a split by a plane, so there it is a source setting.
+/// change a split by a plane, so there it is a source setting. `projected`
+/// states that the members are Sketch curves whose projection the split states.
 fn split_tool(
     group: &DesignConstructionOperandGroup,
     extend: Option<bool>,
-    sketch_normal: bool,
+    projected: bool,
     source_settings: &mut NativeOptions,
     source: &mut Source<'_>,
 ) -> SplitTool {
@@ -1105,7 +1106,7 @@ fn split_tool(
         }
         return plane;
     }
-    if let Some(reason) = unresolved_split_tool(&picks).filter(|_| !sketch_normal) {
+    if let Some(reason) = unresolved_split_tool(&picks).filter(|_| !projected) {
         source.assume(
             F3dLossCode::FeatureSplitToolFaceUnresolved,
             format_args!("tool group {}: {reason}", group.record_index),
@@ -1229,7 +1230,9 @@ pub(crate) fn restate_split_tool_faces(
     });
 }
 
-/// The projection of a tool group whose members all select Sketch curves (DR-1075).
+/// The projection of a tool group whose members all select Sketch curves: a
+/// split cuts with the surface that a curve sweeps along its Sketch normal. For
+/// a split of bodies this is an assumption (DR-1075).
 fn sketch_split_method(picks: &[Picked]) -> Option<SplitMethod> {
     use cadmpeg_ir::design::selection::PickTarget;
     (!picks.is_empty()
@@ -1384,13 +1387,17 @@ fn split_face(source: &mut Source<'_>) -> Option<FeatureOperation> {
             Construction::<kinds::Direction>::new(inputs, resolved),
         ))))
     };
+    let sketch_method =
+        tool.and_then(|tool| sketch_split_method(&source.read.members(source.scope, tool)));
+    let curves = sketch_method.is_some();
     let (extend, method) = match source.scope.split_face_operation().map_or(
         DesignSplitFaceMethod::Unresolved,
         DesignSplitFaceOperation::method,
     ) {
         DesignSplitFaceMethod::Unresolved => (None, None),
         DesignSplitFaceMethod::SurfaceIntersection { extend } => {
-            (Some(extend), Some(SplitMethod::Intersect))
+            let method = sketch_method.unwrap_or(SplitMethod::Intersect);
+            (Some(extend), Some(method))
         }
         DesignSplitFaceMethod::ClosestPoint => (
             None,
@@ -1403,9 +1410,18 @@ fn split_face(source: &mut Source<'_>) -> Option<FeatureOperation> {
     if method.is_none() {
         source.unstated("the split method");
     }
+    if let Some(SplitMethod::Project(direction)) = &method {
+        if matches!(direction.as_ref(), ProjectionDirection::Along(along) if along.resolved.is_none())
+        {
+            source.unstated("the vector of the split direction");
+        }
+    }
     let mut source_settings = NativeOptions::new();
     let tools = match tool {
-        Some(tool) => split_tool(tool, extend, false, &mut source_settings, source),
+        Some(tool) => {
+            let projected = curves && matches!(method, Some(SplitMethod::Project(_)));
+            split_tool(tool, extend, projected, &mut source_settings, source)
+        }
         None => SplitTool::Geometry {
             tools: source.unread("the splitting tool"),
             extend: None,
