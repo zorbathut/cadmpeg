@@ -1021,10 +1021,17 @@ pub(crate) enum F3dLossCode {
     FeatureExtrudeShapeTargetOrdinalAssumed,
     FeatureExtrudeOpaqueDistanceWordAssumed,
     FeatureExtrudeStartFaceAbsentAssumed,
-    /// An Extrude assumes the travel reading of its stored start-face offset.
+    /// An Extrude states the offset of a start face that is not a plane across
+    /// the travel as a distance along the travel, or the offset of a start plane
+    /// that does not face along the travel along the normal of the plane, or
+    /// states no travel direction for a start offset.
     FeatureExtrudeStartOffsetDirectionAssumed,
-    /// An Extrude reads the offset of a target along the outward normal of the target face.
+    /// An Extrude reads the offset of a target plane that does not face along the
+    /// profile normal along the normal of the plane, or states the offset of a
+    /// target that is not known to lie ahead of its start.
     FeatureExtrudeTargetOffsetAssumed,
+    /// The places of the start and the target of an Extrude do not settle its direction (DR-461).
+    FeatureExtrudeTargetDirectionAssumed,
     FeatureExtrudeZeroSideTaperIgnored,
     /// The taper of an Intersect, of a Cut with a wall thickness, or of a Cut
     /// whose profile is not known to have no hole, is read as the taper of an
@@ -2294,6 +2301,9 @@ impl F3dLossCode {
                 "feature.extrude-start-offset-direction-assumed"
             }
             Self::FeatureExtrudeTargetOffsetAssumed => "feature.extrude-target-offset-assumed",
+            Self::FeatureExtrudeTargetDirectionAssumed => {
+                "feature.extrude-target-direction-assumed"
+            }
             Self::FeatureExtrudeZeroSideTaperIgnored => "feature.extrude-zero-side-taper-ignored",
             Self::FeatureExtrudeToolTaperAssumed => "feature.extrude-tool-taper-assumed",
             Self::FeatureExtrudeProfileFaceOrderAssumed => {
@@ -3250,6 +3260,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeStartFaceAbsentAssumed
             | Self::FeatureExtrudeStartOffsetDirectionAssumed
             | Self::FeatureExtrudeTargetOffsetAssumed
+            | Self::FeatureExtrudeTargetDirectionAssumed
             | Self::FeatureExtrudeZeroSideTaperIgnored
             | Self::FeatureExtrudeToolTaperAssumed
             | Self::FeatureExtrudeProfileFaceOrderAssumed
@@ -3942,6 +3953,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeStartFaceAbsentAssumed
             | Self::FeatureExtrudeStartOffsetDirectionAssumed
             | Self::FeatureExtrudeTargetOffsetAssumed
+            | Self::FeatureExtrudeTargetDirectionAssumed
             | Self::FeatureExtrudeZeroSideTaperIgnored
             | Self::FeatureExtrudeToolTaperAssumed
             | Self::FeatureExtrudeProfileFaceOrderAssumed
@@ -4847,6 +4859,7 @@ mod tests {
                 "feature.extrude-start-face-absent-assumed",
                 "feature.extrude-start-offset-direction-assumed",
                 "feature.extrude-target-offset-assumed",
+                "feature.extrude-target-direction-assumed",
                 "feature.extrude-zero-side-taper-ignored",
                 "feature.extrude-tool-taper-assumed",
                 "feature.extrude-profile-face-order-assumed",
