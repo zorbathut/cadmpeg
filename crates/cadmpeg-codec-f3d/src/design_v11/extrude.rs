@@ -870,16 +870,16 @@ fn extent(
         Some(Form::OneSidedToFace) => {
             let toward = heights
                 .and_then(|heights| target_side::toward(&heights, faces.end(), measures, source));
-            let reversed = toward.as_ref().map_or(stored_reversed, |to| to.reversed);
+            let reversed = stored_reversed || toward.as_ref().is_some_and(|to| to.reversed);
             let travel = if reversed { -1.0 } else { 1.0 };
             let end = target(along(travel), faces.end(), 0, source);
             let assumed = match toward {
                 None => Some("by its stored direction reversal: its start and its target are not read as two distinct planes parallel to the profile plane"),
+                Some(to) if stored_reversed && !to.reversed => {
+                    Some("by its stored direction reversal, away from the target plane that is read ahead of its start plane")
+                }
                 Some(to) if to.by_offset => {
                     Some("to its target plane as its offset moves it across the start plane")
-                }
-                Some(to) if stored_reversed && !to.reversed => {
-                    Some("along the profile normal to its target, against its stored direction reversal")
                 }
                 Some(_) => None,
             };
