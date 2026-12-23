@@ -25,25 +25,73 @@ pub(super) struct Toward {
 }
 
 /// The direction from the start plane to `target`, the target of the first
-/// side. `None` where the target is not read as a plane parallel to the profile
-/// plane, or lies in the start plane.
+/// side. `None` where the target is not read as a plane that the whole profile
+/// meets on one side of the start plane.
 pub(super) fn toward(
     heights: &Heights,
     target: Option<&Group>,
     measures: &Measures,
     source: &Source<'_>,
 ) -> Option<Toward> {
-    let [bare, moved] = heights.above_start(target?, side_offset(measures, 0, source)?, source)?;
-    (moved.abs() > EPS_TRAVEL_MM).then(|| Toward {
-        reversed: moved < 0.0,
-        by_offset: bare.abs() <= EPS_TRAVEL_MM || (bare < 0.0) != (moved < 0.0),
+    let (target, offset) = (target?, side_offset(measures, 0, source)?);
+    let [bare, moved] = match heights.above_start(target, offset, source) {
+        Some(places) => places.map(|height| (height.abs() > EPS_TRAVEL_MM).then_some(height < 0.0)),
+        None => heights.inclined_target(target, offset, source)?,
+    };
+    moved.map(|reversed| Toward {
+        reversed,
+        by_offset: bare != Some(reversed),
     })
 }
 
-/// Whether each target of a two-sided extrusion lies on its own side of the
-/// start, with and without its offset: the first side runs in the direction
-/// that `reversed` states, and the second side against it. An extrusion of
-/// another form holds no such target.
+/// How the span between two target planes lies along the profile normal.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Order {
+    /// Whether the span runs against the profile normal.
+    pub(super) reversed: bool,
+    /// The side whose target ends the span: the first, or the one that is
+    /// farther from the start where both lie on one side of it.
+    pub(super) last: usize,
+    /// Whether both targets lie on one side of the start.
+    pub(super) same: bool,
+}
+
+impl Order {
+    /// The order of the targets at two heights above the start.
+    fn of([first, second]: [f64; 2]) -> Option<Self> {
+        if (first - second).abs() <= EPS_TRAVEL_MM {
+            return None;
+        }
+        let same = first.min(second) > EPS_TRAVEL_MM || first.max(second) < -EPS_TRAVEL_MM;
+        Some(Self {
+            reversed: if same { first < 0.0 } else { first < second },
+            last: usize::from(same && first.abs() < second.abs()),
+            same,
+        })
+    }
+}
+
+/// The order of the two targets of a two-sided extrusion, and whether their
+/// planes without the offsets have another. `None` where the two targets are not
+/// read as planes parallel to the profile plane, or coincide.
+pub(super) fn between(
+    heights: &Heights,
+    targets: [Option<&Group>; 2],
+    measures: &Measures,
+    source: &Source<'_>,
+) -> Option<(Order, bool)> {
+    let place = |side: usize| {
+        heights.above_start(targets[side]?, side_offset(measures, side, source)?, source)
+    };
+    let (first, second) = (place(0)?, place(1)?);
+    let order = Order::of([first[1], second[1]])?;
+    Some((order, Order::of([first[0], second[0]]) != Some(order)))
+}
+
+/// Whether the one target of a two-sided extrusion with another extent lies on
+/// its own side of the start, with and without its offset: the first side runs
+/// in the direction that `reversed` states, and the second side against it. An
+/// extrusion of another form holds no such target.
 pub(super) fn on_sides(
     reversed: bool,
     heights: Option<Heights>,
@@ -53,35 +101,19 @@ pub(super) fn on_sides(
     source: &Source<'_>,
 ) -> bool {
     use DesignExtrudeExtent as Form;
-    let targets = match prologue.extent() {
-        Some(
-            Form::TwoSidedToFaces
-            | Form::TwoSidedToTargetsOptionZero
-            | Form::TwoSidedToTargetsOptionTwo,
-        ) => faces.two_ends().map(Some),
-        Some(Form::TwoSidedTargetToDistanceOptionZero) => [Some(faces.end()), None],
+    let side = match prologue.extent() {
+        Some(Form::TwoSidedTargetToDistanceOptionZero) => 0,
         Some(
             Form::TwoSidedDistanceToFace
             | Form::TwoSidedDistanceToFaceControlOne
             | Form::TwoSidedThroughAllToFace,
-        ) => [None, Some(faces.end())],
+        ) => 1,
         _ => return true,
     };
-    let Some(heights) = heights else {
-        return false;
-    };
-    let ahead = if reversed { -1.0 } else { 1.0 };
-    targets
-        .into_iter()
-        .zip([ahead, -ahead])
-        .enumerate()
-        .all(|(side, (target, sign))| {
-            target.is_none_or(|group| {
-                group
-                    .zip(side_offset(measures, side, source))
-                    .is_some_and(|(group, offset)| heights.lies_ahead(group, offset, sign, source))
-            })
-        })
+    let sign = if reversed == (side == 0) { -1.0 } else { 1.0 };
+    heights
+        .zip(faces.end().zip(side_offset(measures, side, source)))
+        .is_some_and(|(heights, (group, offset))| heights.lies_ahead(group, offset, sign, source))
 }
 
 /// The profile plane and the start of an extrusion, from which heights along
@@ -137,6 +169,33 @@ impl Heights {
     ) -> bool {
         self.above_start(group, offset, source)
             .is_some_and(|places| places.iter().all(|place| place * sign > EPS_TRAVEL_MM))
+    }
+
+    /// Whether the profile meets the plane that `group` selects against the
+    /// profile normal, without and with its `offset`. `None` where the
+    /// start is not on one side of the plane in the whole profile sketch.
+    fn inclined_target(
+        &self,
+        group: &Group,
+        offset: f64,
+        source: &Source<'_>,
+    ) -> Option<[Option<bool>; 2]> {
+        let (at, facing) = limit_plane(group, source)?;
+        let along = facing.dot(self.normal);
+        if along.abs() <= EPS_PARALLEL {
+            return None;
+        }
+        let across = (1.0 - along * along).max(0.0).sqrt();
+        let discs = source.read.profile_sketch_discs(source.scope)?;
+        Some([0.0, offset].map(|offset| {
+            let mut sides = discs.iter().map(|(centre, radius)| {
+                let gap = at.vector_from(*centre).dot(facing) + offset - self.start * along;
+                (gap.abs() > radius * across + EPS_TRAVEL_MM)
+                    .then_some((gap < 0.0) != (along < 0.0))
+            });
+            let first = sides.next()??;
+            sides.all(|side| side == Some(first)).then_some(first)
+        }))
     }
 
     /// The heights above the start of the plane that `group` selects and of
