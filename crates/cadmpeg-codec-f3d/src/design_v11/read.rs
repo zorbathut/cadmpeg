@@ -46,8 +46,8 @@ use crate::design::decode::meta::{
     classify_origin_entity, component_origins, is_construction_plane_entity, sole_origin,
     OriginClassification, OriginEntity,
 };
-use crate::design::face_resolve::placement_origin;
 use crate::design::decode::operands::sketch_profiles::separate_sketch_profiles;
+use crate::design::face_resolve::placement_origin;
 use crate::ids::native_stream;
 use crate::records::canvas::DesignCanvasImage;
 use crate::records::decal::DesignDecalImage;
