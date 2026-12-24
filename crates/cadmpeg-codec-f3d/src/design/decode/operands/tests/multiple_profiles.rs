@@ -168,7 +168,7 @@ fn members_of_kind_zero_report_the_assumed_kind_where_the_operand_is_read() {
     ] {
         let (archive, mut scope, headers, mut entities) =
             fixture_with_nested_records(count, None, &|bytes, record| {
-                region_selection(bytes, record, &[(5, 0, true)], [0, 1, 1]);
+                region_selection(bytes, record, &[(&[(5, 0)], true)], [0, 1, 1]);
                 // The member, its exterior byte, the count of the atomic
                 // regions and the companion header end the records.
                 let kind_at = bytes.len() - 11 - 4 - 1 - 40;
