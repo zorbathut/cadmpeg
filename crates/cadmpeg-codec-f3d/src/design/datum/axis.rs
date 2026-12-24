@@ -49,7 +49,7 @@ fn point(values: [f64; 3]) -> Option<FinitePoint3> {
     ))
 }
 
-fn direction(displacement: [f64; 3]) -> Option<UnitVector3> {
+fn unit_direction(displacement: [f64; 3]) -> Option<UnitVector3> {
     let [x, y, z] = displacement;
     (x.hypot(y).hypot(z) > f64::EPSILON)
         .then(|| UnitVector3::normalized(Vector3::new(x, y, z)))
@@ -63,7 +63,7 @@ pub(crate) fn stored_line(scope: &DesignParameterScope) -> Option<AxisValue> {
     };
     Some(AxisValue {
         origin: values(&candidate.origin).and_then(point)?,
-        direction: values(&candidate.displacement).and_then(direction)?,
+        direction: values(&candidate.displacement).and_then(unit_direction)?,
     })
 }
 
@@ -576,7 +576,7 @@ pub(crate) fn read(
     }
     if geometry {
         let line_origin = origin.and_then(point);
-        let line_direction = displacement.and_then(direction);
+        let line_direction = displacement.and_then(unit_direction);
         if origin.is_some() && line_origin.is_none()
             || displacement.is_some() && line_direction.is_none()
         {

@@ -44,7 +44,7 @@ fn option<'a>(stated: &'a Stated, key: &str) -> Option<&'a NativeOption> {
 
 /// An Extrude in occurrence 1, 10 mm above the root, to a face of occurrence
 /// 2, which was 17 mm above the root at the pick and is `z` above it now.
-fn to_other_component(z: f64) -> Document {
+pub(super) fn to_other_component(z: f64) -> Document {
     limited(to(DesignExtrudeExtent::OneSidedToFace), end(1, 120, 121), z)
 }
 

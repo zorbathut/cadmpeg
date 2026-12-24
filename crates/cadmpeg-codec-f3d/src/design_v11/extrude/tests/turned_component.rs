@@ -3,6 +3,7 @@
 //! another component than the extrusion.
 
 use super::direction_to_target::with_plane;
+use super::other_component::to_other_component;
 use super::*;
 use crate::design_v11::body::tests::scope_at;
 use crate::records::feature::owner::DesignScopeOwner;
@@ -262,4 +263,29 @@ fn a_target_plane_beside_a_turned_profile_gives_the_direction() {
     let stated = sketch_elsewhere(document, Placed::Turned).stated();
     assert_eq!(reversed(&stated), Some(true));
     assert!(!stated.noted(DIRECTION));
+}
+
+/// The target face of a third component faces -Z in the frame of the bodies,
+/// and so does the turned profile.
+#[test]
+fn a_target_in_another_component_takes_its_offset_from_a_turned_profile() {
+    for (placed, expected, charged) in [
+        (Placed::Turned, parameter(0), true),
+        (Placed::Aligned, negated(0), false),
+        (Placed::Own, negated(0), false),
+        (Placed::Absent, negated(0), true),
+    ] {
+        let document = length(to_other_component(17.0), "Side1Offset", 2.0);
+        let stated = sketch_elsewhere(document, placed).stated();
+        let (selection, offset) = target(limits(&stated).1);
+        let [pick] = picks(selection) else {
+            panic!("one pick")
+        };
+        assert!(pick.context.is_some(), "{placed:?}");
+        let expected = LimitOffset::Distance(expected);
+        assert_eq!(offset, Some(&expected), "{placed:?}");
+        assert_eq!(reversed(&stated), Some(false), "{placed:?}");
+        assert_eq!(stated.noted(DIRECTION), charged, "{placed:?}");
+        assert_eq!(stated.noted(TARGET), charged, "{placed:?}");
+    }
 }
