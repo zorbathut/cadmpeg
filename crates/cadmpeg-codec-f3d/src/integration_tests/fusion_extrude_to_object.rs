@@ -75,3 +75,55 @@ fn two_target_planes_end_the_sides_that_name_them() {
     assert!((plane_height(&extrude["span"]["start"]) - 12.0).abs() < 1e-9);
     assert!((plane_height(&extrude["span"]["end"]) + 7.0).abs() < 1e-9);
 }
+
+/// The direction of the Extrude `Ext` along the +Z normal of its sketch, and the
+/// height of its start, which is the start plane moved by the start offset.
+/// The start offset is charged with no assumed direction.
+fn start_from_plane(bytes: &[u8]) -> (serde_json::Value, f64, f64) {
+    let result = decode_full(bytes);
+    let losses = &result.report().losses;
+    for code in [
+        F3dLossCode::FeatureExtrudeStartOffsetDirectionAssumed,
+        F3dLossCode::FeatureExtrudeTargetDirectionAssumed,
+    ] {
+        assert!(
+            !losses.iter().any(|loss| loss.code == code.kind()),
+            "{losses:#?}"
+        );
+    }
+    let ir = wire(result.ir());
+    let extrude = operation(feature(&ir, "Ext"), "extrude").clone();
+    let sense = if extrude["direction"]["reversed"]["value"] == true {
+        -1.0
+    } else {
+        1.0
+    };
+    assert_eq!(extrude["origin"]["kind"], "plane", "{extrude}");
+    let start = extrude["origin"]["value"]["resolved"]["origin"]["z"]
+        .as_f64()
+        .unwrap();
+    (extrude, sense, start)
+}
+
+/// The start plane at z 5 has the normal +Z and the offset 2 mm, and the target
+/// plane at z -10 lies behind it.
+#[test]
+fn a_target_behind_a_start_plane_does_not_move_the_start() {
+    let (extrude, sense, start) = start_from_plane(include_bytes!(
+        "../../../../corpus/f3d/extrude_from_plane_to_plane_below.f3d"
+    ));
+    assert!(sense < 0.0, "{extrude}");
+    assert!((start - 7.0).abs() < 1e-9, "{extrude}");
+    assert!((plane_height(&extrude["span"]["end"]) + 10.0).abs() < 1e-9);
+}
+
+/// The start plane at z 5 has the normal -Z and the offset 2 mm, and the distance
+/// is -6 mm.
+#[test]
+fn a_start_offset_runs_along_the_normal_of_a_flipped_plane() {
+    let (extrude, sense, start) = start_from_plane(include_bytes!(
+        "../../../../corpus/f3d/extrude_from_flipped_plane_reversed.f3d"
+    ));
+    assert!(sense < 0.0, "{extrude}");
+    assert!((start - 3.0).abs() < 1e-9, "{extrude}");
+}
