@@ -60,12 +60,12 @@ pub(crate) struct Inputs<'a> {
 /// Extrude scope.
 pub(crate) type LimitFaces = Vec<(String, DesignExtrudeLimitFace)>;
 
-/// A limit of an Extrude that selects a face, with the stored offset.
+/// A limit of an Extrude that selects a face, with the stored offset, which is
+/// `None` where it does not read.
 #[derive(Clone, Copy)]
 enum FaceLimit {
-    /// The start. `None` where the offset does not read.
     Start(Option<f64>),
-    End(f64),
+    End(Option<f64>),
 }
 
 /// By operand, the one face of the state before the Extrude that the operand
@@ -284,6 +284,8 @@ impl Inputs<'_> {
             FaceLimit::Start(_) => self.new_planes(extrusion),
             FaceLimit::End(_) => self.caps(extrusion),
         };
+        // No cap confirms a face at an offset that is unread, or at one from a
+        // face whose outward normal is unread.
         let agrees = |slot| {
             let placement = placement?;
             match limit {
@@ -292,8 +294,14 @@ impl Inputs<'_> {
                     self.starts_at(extrusion, &caps, start, offset?)
                 }
                 FaceLimit::End(offset) => {
+                    let offset = offset?;
                     let plane = exact_plane(&topology, slot)?;
-                    let target = moved((plane.origin, plane.normal), placement)?;
+                    let normal = if offset == 0.0 {
+                        plane.normal
+                    } else {
+                        outward_plane(&topology, slot)?.1
+                    };
+                    let target = moved((plane.origin, normal), placement)?;
                     Some(self.ends_at(&caps, target, offset))
                 }
             }
@@ -528,7 +536,8 @@ impl Inputs<'_> {
         read().unwrap_or_default()
     }
 
-    /// Whether one of `caps` lies at `offset` from the plane `target`.
+    /// Whether one of `caps` lies at `offset` from the plane `target`, along its
+    /// normal.
     fn ends_at(
         &self,
         caps: &[AsmHistoricalPlane],
@@ -536,9 +545,9 @@ impl Inputs<'_> {
         offset: f64,
     ) -> bool {
         caps.iter().any(|cap| {
-            let distance = cap.origin.vector_from(origin).dot(normal).abs();
+            let height = cap.origin.vector_from(origin).dot(normal);
             (cap.normal.dot(normal).abs() - 1.0).abs() <= self.angular_tolerance
-                && (distance - offset.abs()).abs() <= self.linear_tolerance
+                && (height - offset).abs() <= self.linear_tolerance
         })
     }
 
