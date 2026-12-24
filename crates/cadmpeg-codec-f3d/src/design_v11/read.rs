@@ -3313,7 +3313,7 @@ impl<'a> Read<'a> {
                     within: Some(within.clone()),
                 },
             };
-            return selections::selection(vec![named(target, profile.record_index)]).ok();
+            return Some(vec![named(target, profile.record_index)]);
         }
         if profile.region_selection.is_none() {
             let whole = PickTarget::Sketch(sketch.clone());
@@ -3355,7 +3355,6 @@ fn plane_outward(face: &DesignInputEntity) -> Option<(Point3, Vector3)> {
     Some((plane.origin().get(), normal.scale(sense)))
 }
 
-/// A pick of `target`, named by the index of its operand record.
 /// Whether the members of a group select more together than each on its own.
 pub(super) fn selects_together(selected: &DesignGroupSelection) -> bool {
     let own = selected.member_slots.iter().copied();
