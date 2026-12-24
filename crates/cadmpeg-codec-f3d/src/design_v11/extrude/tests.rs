@@ -1871,6 +1871,7 @@ mod cut_taper;
 mod mixed_profile_walls;
 mod opaque_walls;
 mod plane_targets;
+mod separate_sketches;
 mod side_controls;
 mod symmetric_measure;
 mod tapered_through_all;
