@@ -736,7 +736,7 @@ fn a_recipe_of_several_entries_without_a_successor_record_closes_at_its_end() {
     let (mut bytes, recipe_at, next_at) = member_with_recipe_entries(&entries, 1);
     let recipe = member_recipe(recipe_at);
     assert_eq!(unique_body_recipe(&bytes, &header, &[&recipe]), None);
-    let item = [1_u32, 0, 0, 1, 468, 0].map(u32::to_le_bytes).concat();
+    let item = [1_u32, 0, 0, 1, 9000, 0].map(u32::to_le_bytes).concat();
     let tail = bytes.split_off(recipe_at - 4);
     bytes.extend_from_slice(&item);
     bytes.extend_from_slice(&tail);

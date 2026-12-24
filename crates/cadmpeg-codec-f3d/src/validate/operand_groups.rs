@@ -523,7 +523,7 @@ mod tests {
             kind: ConstructionRecipeKind::Body,
             design: Some(ConstructionRecipeDesign {
                 id: RecordedValue {
-                    value: "492".into(),
+                    value: "111".into(),
                     offset: id_at,
                 },
                 selector: Some(ConstructionRecipeSelector {
@@ -540,12 +540,12 @@ mod tests {
     fn a_body_recipe_stores_its_design_before_the_family_name_or_in_the_closing_header() {
         for (selector_at, selector, framed) in [
             // The last entry, without and with a further item.
-            (NAME_AT - 20, 12, true),
-            (NAME_AT - 44, 12, true),
+            (NAME_AT - 20, 5, true),
+            (NAME_AT - 44, 5, true),
             (NAME_AT - 44, 0, false),
-            (NAME_AT - 19, 12, false),
+            (NAME_AT - 19, 5, false),
             (NAME_AT + 31, 104, true),
-            (NAME_AT + 31, 12, false),
+            (NAME_AT + 31, 5, false),
         ] {
             assert_eq!(
                 body_recipe_design_is_framed(&recipe(selector_at - 3, selector_at, selector), 104),
@@ -554,7 +554,7 @@ mod tests {
             );
         }
         assert!(!body_recipe_design_is_framed(
-            &recipe(NAME_AT - 48, NAME_AT - 44, 12),
+            &recipe(NAME_AT - 48, NAME_AT - 44, 5),
             104
         ));
     }

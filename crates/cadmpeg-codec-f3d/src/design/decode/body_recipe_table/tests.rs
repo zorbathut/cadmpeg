@@ -23,12 +23,12 @@ fn push_entries(out: &mut Vec<u8>, entries: &[Entry<'_>]) {
 }
 
 /// A recipe record of `entries` and the further items `items`, and the indexed
-/// header of record 1739 after it.
+/// header of record 2001 after it.
 fn recipe(entries: &[Entry<'_>], items: &[&[Entry<'_>]]) -> Vec<u8> {
     let mut out = Vec::new();
     push(&mut out, &[3]);
-    out.extend_from_slice(b"409");
-    push(&mut out, &[103]);
+    out.extend_from_slice(b"111");
+    push(&mut out, &[2000]);
     out.extend_from_slice(&[0; 10]);
     push(&mut out, &[1, 3, 1]);
     push_entries(&mut out, entries);
@@ -40,8 +40,8 @@ fn recipe(entries: &[Entry<'_>], items: &[&[Entry<'_>]]) -> Vec<u8> {
     out.extend_from_slice(b"body_recipe_data");
     out.extend_from_slice(&[0; 8]);
     push(&mut out, &[3]);
-    out.extend_from_slice(b"397");
-    push(&mut out, &[1739]);
+    out.extend_from_slice(b"222");
+    push(&mut out, &[2001]);
     out
 }
 
@@ -68,12 +68,12 @@ fn design(bytes: &[u8], recipe: &ConstructionRecipe) -> (String, u32) {
 
 #[test]
 fn a_recipe_with_a_further_item_names_the_body_of_its_last_entry() {
-    let entries: &[Entry<'_>] = &[("404", 7, &[]), ("409", 27, &[]), ("492", 12, &[])];
+    let entries: &[Entry<'_>] = &[("1001", 1, &[]), ("1002", 2, &[]), ("1003", 3, &[])];
     let items: [&[Entry<'_>]; 4] = [
-        &[("", 0, &[468])],
-        &[("", 0, &[427, 428, 429, 430, 437, 439])],
-        &[("", 0, &[531]), ("", 0, &[553])],
-        &[("404", 7, &[]), ("409", 27, &[]), ("492", 12, &[])],
+        &[("", 0, &[9000])],
+        &[("", 0, &[9001, 9002, 9003, 9004, 9005, 9006])],
+        &[("", 0, &[9007]), ("", 0, &[9008])],
+        &[("1001", 1, &[]), ("1002", 2, &[]), ("1003", 3, &[])],
     ];
     for item in items {
         let bytes = recipe(entries, &[item]);
@@ -81,7 +81,7 @@ fn a_recipe_with_a_further_item_names_the_body_of_its_last_entry() {
         assert_eq!(recipes.len(), 1);
         assert_eq!(
             design(&bytes, &recipes[0]),
-            ("492".to_owned(), 12),
+            ("1003".to_owned(), 3),
             "{item:?}"
         );
     }
@@ -89,10 +89,10 @@ fn a_recipe_with_a_further_item_names_the_body_of_its_last_entry() {
 
 #[test]
 fn each_recipe_of_a_stream_reads_its_own_table() {
-    let item: &[Entry<'_>] = &[("", 0, &[468])];
-    let mut bytes = recipe(&[("404", 7, &[])], &[item]);
-    bytes.extend_from_slice(&recipe(&[("425", 6, &[])], &[]));
-    bytes.extend_from_slice(&recipe(&[("1861", 3, &[]), ("52", 9, &[])], &[item]));
+    let item: &[Entry<'_>] = &[("", 0, &[9000])];
+    let mut bytes = recipe(&[("1001", 1, &[])], &[item]);
+    bytes.extend_from_slice(&recipe(&[("222", 4, &[])], &[]));
+    bytes.extend_from_slice(&recipe(&[("10001", 5, &[]), ("77", 6, &[])], &[item]));
     let designs = decoded(&bytes)
         .iter()
         .map(|recipe| design(&bytes, recipe))
@@ -100,17 +100,17 @@ fn each_recipe_of_a_stream_reads_its_own_table() {
     assert_eq!(
         designs,
         [
-            ("404".to_owned(), 7),
-            ("425".to_owned(), 6),
-            ("52".to_owned(), 9)
+            ("1001".to_owned(), 1),
+            ("222".to_owned(), 4),
+            ("77".to_owned(), 6)
         ]
     );
 }
 
 #[test]
 fn a_table_that_does_not_end_at_the_family_name_names_no_entry() {
-    let item: &[Entry<'_>] = &[("", 0, &[468])];
-    let mut bytes = recipe(&[("404", 7, &[])], &[item]);
+    let item: &[Entry<'_>] = &[("", 0, &[9000])];
+    let mut bytes = recipe(&[("1001", 1, &[])], &[item]);
     let name_at = bytes
         .windows(16)
         .position(|window| window == b"body_recipe_data")
