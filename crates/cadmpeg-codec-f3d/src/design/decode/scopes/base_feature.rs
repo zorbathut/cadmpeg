@@ -2017,11 +2017,10 @@ fn exact_typed_result_bodies(
     for _ in 0..body_count {
         second_run.push(typed_body_run_entry(bytes, &mut cursor)?);
     }
-    let property_offset =
-        exact_body_based_on_faces_property(bytes, start, cursor - start).map(|()| {
-            cursor + class_377::TAG_BODY_BASED_ON_FACES_VALUE
-                - class_377::TAG_BODY_BASED_ON_FACES_MARKER
-        });
+    let property_offset = is_body_based_on_faces(bytes, cursor).then(|| {
+        cursor + class_377::TAG_BODY_BASED_ON_FACES_VALUE
+            - class_377::TAG_BODY_BASED_ON_FACES_MARKER
+    });
     let mut null_reference_flag_offset = None;
     if property_offset.is_some() {
         cursor += BODY_BASED_ON_FACES_PROPERTY_LENGTH;
