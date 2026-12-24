@@ -606,7 +606,7 @@ fn separate_profile_losses(
     }
     if others > 0 {
         losses.push(F3dLossCode::FeatureExtrudeProfileGroupNative.note(format!(
-            "The profile of Extrude scope record {scope} states {others} member(s) that are neither Sketch-profile operands nor face recipes, each as a pick of its own; how the Extrude combines them with the Sketch regions is not resolved (DR-165)."
+            "The profile of Feature {feature} states {others} member(s) that are neither Sketch-profile operands nor face recipes, each as a pick of its own; how the Extrude combines them with the Sketch regions is not resolved (DR-165)."
         )));
     }
     losses
