@@ -109,6 +109,8 @@ struct Extent {
     reversed: Option<bool>,
     span: Option<Span<Length>>,
     sides: Sides,
+    /// The side whose limit ends the span.
+    last: usize,
 }
 
 pub(super) fn extrude(
@@ -132,6 +134,7 @@ pub(super) fn extrude(
         reversed,
         mut span,
         sides,
+        last,
     } = extent(
         prologue,
         &measures,
@@ -161,7 +164,7 @@ pub(super) fn extrude(
         }
     }
     unused(prologue, &measures, &faces, source);
-    at_target::state(stored, &mut span, source, losses);
+    at_target::state(stored, last, &mut span, source, losses);
     if let Some(Span::Between { start, end }) = &span {
         if [start, end]
             .iter()
@@ -716,6 +719,13 @@ fn extent(
     let mut stored = StoredSides::read(prologue, measures, faces);
     let assumed = target_side::settle(&mut stored, prologue, measures, faces, source);
     let StoredSides { reversed, extent } = stored;
+    let last = match extent {
+        StoredExtent::Between {
+            end: StoredEnd::Target { side, .. },
+            ..
+        } => side,
+        _ => 0,
+    };
     let (span, sides) = match extent {
         StoredExtent::Unread => (None, Sides::One),
         StoredExtent::Symmetric {
@@ -773,6 +783,7 @@ fn extent(
         reversed,
         span,
         sides,
+        last,
     }
 }
 
