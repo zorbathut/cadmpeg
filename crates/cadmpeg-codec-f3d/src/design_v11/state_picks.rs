@@ -4581,7 +4581,7 @@ impl FeatureWalker<'_, '_> {
         role: &str,
         selection: &mut Selection<O>,
     ) {
-        let stored = self.states.anchored_states(self.feature, &selection.at);
+        let stored = self.states.of_feature(self.feature).anchored(&selection.at);
         let Picks::Named(members) = &mut selection.picks else {
             return;
         };

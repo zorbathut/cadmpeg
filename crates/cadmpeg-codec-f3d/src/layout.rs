@@ -6773,8 +6773,6 @@ pub(crate) mod modify_marker_one_prologue {
 ///
 /// Spec §3.1. Record length 21 B.
 pub(crate) mod operand_status_record_prefix {
-    /// Record length in bytes. Spec §3.1.
-    pub(crate) const LEN: usize = 21;
     /// Offset of `zero_run_9` (`bytes[9]`). Spec §3.1.
     pub(crate) const ZERO_RUN_9: usize = 11;
     /// Offset of `property_block` (`u8`). Spec §3.1.
