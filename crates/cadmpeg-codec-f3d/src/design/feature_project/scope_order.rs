@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub(crate) struct ScopeOrder<'a> {
     pub(crate) positions: HashMap<(&'a str, u32), u64>,
     pub(crate) datum_envelopes: HashMap<(&'a str, u32), u32>,
+    /// The position of each timeline item, also of one without a scope.
+    pub(crate) items: HashMap<(&'a str, u64), u64>,
     /// The timeline item of each linked scope that repeats the operation of
     /// the item in another component.
     pub(crate) leaders: HashMap<(&'a str, u32), u32>,
@@ -199,6 +201,7 @@ pub(crate) fn authored_scope_ordinals_for_stream<'a>(
             positions: out,
             datum_envelopes,
             leaders: HashMap::new(),
+            items: HashMap::new(),
         });
     }
 
@@ -286,6 +289,10 @@ pub(crate) fn authored_scope_ordinals_for_stream<'a>(
         leaders: leaders
             .into_iter()
             .map(|(record, item)| ((stream, record), item))
+            .collect(),
+        items: item_ordinals
+            .into_iter()
+            .map(|(record, ordinal)| ((stream, record), ordinal))
             .collect(),
     })
 }
