@@ -219,6 +219,9 @@ pub(crate) fn trimmed_sketch_region(
     holes: &[Vec<SketchProfileBoundaryUse>],
     tolerance: f64,
 ) -> Option<SketchRegion> {
+    if let Some(region) = whole_ellipse_region(sketch, entities, outer, holes) {
+        return Some(region);
+    }
     let data = TrimmedSketchData::build(sketch, entities, tolerance)?;
     data.resolve(outer, holes)
 }
@@ -234,8 +237,54 @@ pub(crate) fn trimmed_sketch_region_cached(
     holes: &[Vec<SketchProfileBoundaryUse>],
     tolerance: f64,
 ) -> Option<SketchRegion> {
+    if let Some(region) = whole_ellipse_region(sketch, entities, outer, holes) {
+        return Some(region);
+    }
     let data = cache.get_or_build(sketch, entities, tolerance)?;
     data.resolve(outer, holes)
+}
+
+/// The region of rings that name an ellipse and use every curve whole. `None`
+/// for any other rings.
+fn whole_ellipse_region(
+    sketch: &Sketch,
+    entities: &[SketchEntity],
+    outer: &[SketchProfileBoundaryUse],
+    holes: &[Vec<SketchProfileBoundaryUse>],
+) -> Option<SketchRegion> {
+    let is_ellipse = |entity: &SketchEntity| {
+        matches!(
+            entity.geometry,
+            SketchGeometry::Curve(PlanarCurve::Ellipse { .. })
+        )
+    };
+    if !entities
+        .iter()
+        .any(|entity| entity.sketch == sketch.id && is_ellipse(entity))
+    {
+        return None;
+    }
+    let mut names_ellipse = false;
+    let mut whole_ring = |ring: &[SketchProfileBoundaryUse]| {
+        ring.iter()
+            .map(|usage| {
+                let entity = entities
+                    .iter()
+                    .find(|entity| entity.sketch == sketch.id && *entity.id() == usage.entity)?;
+                names_ellipse |= is_ellipse(entity);
+                (super::whole_curve_range(&entity.geometry)? == usage.parameter_range.endpoints())
+                    .then(|| BoundaryUse::whole(usage.entity.clone()))
+            })
+            .collect::<Option<Vec<_>>>()
+    };
+    let region = SketchRegion {
+        outer: whole_ring(outer)?,
+        holes: holes
+            .iter()
+            .map(|hole| whole_ring(hole))
+            .collect::<Option<_>>()?,
+    };
+    names_ellipse.then_some(region)
 }
 
 /// Whether each of `curves`, which are not construction geometry, meets none
