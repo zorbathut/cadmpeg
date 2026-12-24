@@ -267,6 +267,15 @@ Built through the Fusion API in Fusion `2706.1.17` and exported without a cloud 
 | `mesh_cut_flip.f3d` | `Mesh Plane Cut` of `M`, Trim with Flip on and Minimal fill, at a work plane `8 mm` above the XY plane; `M` keeps `0 ≤ z ≤ 8` (`3200 mm³`) |
 | `mesh_separate_shells.f3d` | A `20 × 20 × 30 mm` box at `(10, 10, 0) mm` is tessellated into `M2`; `Mesh Combine` merges `M2` into `M`, then `Mesh Separate` by shells gives two mesh bodies (`8000` and `12000 mm³`) |
 
+### Component mirrors
+
+Built through the Fusion API in Fusion `2706.1.17` for the states before and after a component `Mirror` of several components (DR-1071). Component `A` holds a `40 × 30 × 10 mm` box, `B` one `10 × 10 × 10 mm` box, and `C` two such boxes. `MirrorComponent1` mirrors `A` and `B` across the `YZ` origin plane in one item.
+
+| File | Timeline marker | Bodies before the mirror | Bodies in the saved state |
+| --- | --- | ---: | ---: |
+| `mirror_two_components.f3d` | At the end | 4 | 6 |
+| `mirror_two_components_rolled.f3d` | Before `MirrorComponent1` | 4 | 4 |
+
 ### Shells
 
 Built through the Fusion API in Fusion `2706.1.17` for the removed faces of a `Shell` (DR-3805). A `40 × 30 × 20 mm` box (`24000 mm³`, 6 faces) is shelled with a `2 mm` inside wall. Every fixture yields `1 body`.
