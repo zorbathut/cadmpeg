@@ -1374,6 +1374,9 @@ pub(crate) enum F3dLossCode {
     FeatureCombineToolConsumptionAssumed,
     FeatureSplitFaceGroupsUnresolved,
     FeatureSplitFaceCarrierTypeAssumed,
+    /// The frame of a solved direction is not proven for its feature, or its
+    /// locators are not read.
+    FeatureDirectionFrameAssumed,
     FeatureSplitFaceIndexedOperandAssumed,
     /// Fixed Fillet scalar lanes have no complete group assignment.
     FeatureFixedFilletAssignmentNative,
@@ -2680,6 +2683,7 @@ impl F3dLossCode {
             }
             Self::FeatureSplitFaceGroupsUnresolved => "feature.split-face-groups-unresolved",
             Self::FeatureSplitFaceCarrierTypeAssumed => "feature.split-face-carrier-type-assumed",
+            Self::FeatureDirectionFrameAssumed => "feature.direction-frame-assumed",
             Self::FeatureSplitFaceIndexedOperandAssumed => {
                 "feature.split-face-indexed-operand-assumed"
             }
@@ -3597,6 +3601,7 @@ impl F3dLossCode {
             | Self::FeatureCombineToolConsumptionAssumed
             | Self::FeatureSplitFaceGroupsUnresolved
             | Self::FeatureSplitFaceCarrierTypeAssumed
+            | Self::FeatureDirectionFrameAssumed
             | Self::FeatureSplitFaceIndexedOperandAssumed
             | Self::FeatureFixedFilletAssignmentNative
             | Self::FeatureFilletSetListNative
@@ -4324,6 +4329,7 @@ impl F3dLossCode {
             | Self::FeatureCombineToolConsumptionAssumed
             | Self::FeatureSplitFaceGroupsUnresolved
             | Self::FeatureSplitFaceCarrierTypeAssumed
+            | Self::FeatureDirectionFrameAssumed
             | Self::FeatureSplitFaceIndexedOperandAssumed
             | Self::FeatureFixedFilletAssignmentNative
             | Self::FeatureFilletSetListNative
@@ -5274,6 +5280,7 @@ mod tests {
                 "feature.combine-tool-consumption-assumed",
                 "feature.split-face-groups-unresolved",
                 "feature.split-face-carrier-type-assumed",
+                "feature.direction-frame-assumed",
                 "feature.split-face-indexed-operand-assumed",
                 "feature.fixed-fillet-assignment-native",
                 "feature.fillet-set-list-native",
