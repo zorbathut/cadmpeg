@@ -95,6 +95,7 @@ mod fusion_suppressed_occurrences;
 mod fusion_surface_loft;
 mod fusion_surface_revolve;
 mod fusion_surface_selectors;
+mod fusion_surface_stitch;
 mod fusion_tessellate;
 mod fusion_thicken_corner;
 mod fusion_thin_extrude;

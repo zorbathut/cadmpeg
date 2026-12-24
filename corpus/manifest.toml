@@ -1550,6 +1550,30 @@ sha256 = "ca64c64944d8904ed0bca702682cf6a35a6e784adb088dbe061844689197f8f5"
 notes = "CC0 Fusion save, built through the API with the pattern made in the Fusion UI. Path pattern of a hole: quantity 5, spacing 26 mm, start point 0.25 along a line and an arc, Compute Adjust."
 
 [[file]]
+filename = "f3d/stitch_two_components.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-23"
+license = "CC0-1.0"
+sha256 = "5c445efb0de53b1d62872126572df3d142065f23912b775ad2ecb4e084a1a0b0"
+notes = "CC0 Fusion API save. Stitch of two adjacent surface extrudes, 40 x 20 mm in component CA and 30 x 20 mm in component CB, with a 0.1 mm tolerance; the result is one surface body in CA."
+
+[[file]]
+filename = "f3d/stitch_closed_box.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-21"
+license = "CC0-1.0"
+sha256 = "5c7eb72ad89a1e8a98afd31fb39b9f5a9b22ee09cfd8d2218dd644e8b6e52ad6"
+notes = "CC0 Fusion API save. Stitch of the four walls of a 40 x 30 x 10 mm box and two boundary patches with a 0.1 mm tolerance; the result is one solid body."
+
+[[file]]
 filename = "f3d/contour_flange_negative.f3d"
 format = "f3d"
 dialect = "f3d:manifest-3-2-0-0"
