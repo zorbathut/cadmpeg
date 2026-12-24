@@ -383,7 +383,7 @@ impl<'a> F3zSession<'a> {
         let decoded = match self.archive.members.get(id) {
             Some(ClassifiedMember::Scanned { .. }) => {
                 Some(self.decode_in_context(&ctx, id, false).map(
-                    |(decoded, poses, sources, scope_joints, root_walk)| {
+                    |(decoded, member_poses, sources, scope_joints, root_walk)| {
                         joints = scope_joints;
                         walk = root_walk;
                         scene_sources = sources;
