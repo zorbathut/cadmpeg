@@ -572,6 +572,8 @@ pub(crate) enum F3dLossCode {
     OccurrenceAppearanceNative,
     /// Occurrence appearances reach body instances under an assumed reading.
     OccurrenceAppearanceAssumed,
+    /// The property block of an Extrude scope holds a display colour that the output does not state.
+    ExtrudeScopeColorOmitted,
     /// A visual token or preset that several decoded appearances have selects one of them by its letter case, or because all of them show the same.
     VisualTokenAssumed,
     /// A later body-override appearance naming a different appearance than the body's first override is not bound; the first override is assumed to bind.
@@ -1175,6 +1177,9 @@ pub(crate) enum F3dLossCode {
     /// A control field of a side whose value the specification does not settle is
     /// assumed to keep the extent (DR-4208, DR-4683).
     FeatureExtrudeSideControlAssumed,
+    /// The prefix byte `1` before the operation of an Extrude is assumed to
+    /// keep the fields behind it (DR-4586).
+    FeatureExtrudePrefixByteAssumed,
     /// Bytes that spell a shape target and a through-all side are read as the
     /// through-all side (DR-4208A).
     FeatureExtrudeShapeTargetOrdinalAssumed,
@@ -2195,6 +2200,7 @@ impl F3dLossCode {
             Self::BodyOverridePrecedenceAssumed => "appearance.body-override-precedence-assumed",
             Self::OccurrenceAppearanceNative => "appearance.occurrence-appearance-native",
             Self::OccurrenceAppearanceAssumed => "appearance.occurrence-appearance-assumed",
+            Self::ExtrudeScopeColorOmitted => "appearance.extrude-scope-color-omitted",
             Self::VisualTokenAssumed => "appearance.visual-token-assumed",
             Self::BodyOverrideSuperseded => "appearance.body-override-superseded",
             Self::EdgeReferenceLostUnrepaired => "feature.edge-reference-lost",
@@ -2557,6 +2563,7 @@ impl F3dLossCode {
                 "feature.extrude-through-all-controls-assumed"
             }
             Self::FeatureExtrudeSideControlAssumed => "feature.extrude-side-control-assumed",
+            Self::FeatureExtrudePrefixByteAssumed => "feature.extrude-prefix-byte-assumed",
             Self::FeatureExtrudeShapeTargetOrdinalAssumed => {
                 "feature.extrude-shape-target-ordinal-assumed"
             }
@@ -3497,6 +3504,7 @@ impl F3dLossCode {
             | Self::BodyOverridePrecedenceAssumed
             | Self::OccurrenceAppearanceNative
             | Self::OccurrenceAppearanceAssumed
+            | Self::ExtrudeScopeColorOmitted
             | Self::VisualTokenAssumed
             | Self::BodyOverrideSuperseded
             | Self::ParameterExpressionUnbound
@@ -3593,6 +3601,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeTargetOptionAssumed
             | Self::FeatureExtrudeThroughAllControlsAssumed
             | Self::FeatureExtrudeSideControlAssumed
+            | Self::FeatureExtrudePrefixByteAssumed
             | Self::FeatureExtrudeShapeTargetOrdinalAssumed
             | Self::FeatureExtrudeOpaqueDistanceWordAssumed
             | Self::FeatureExtrudeStartFaceAbsentAssumed
@@ -4337,6 +4346,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeTargetOptionAssumed
             | Self::FeatureExtrudeThroughAllControlsAssumed
             | Self::FeatureExtrudeSideControlAssumed
+            | Self::FeatureExtrudePrefixByteAssumed
             | Self::FeatureExtrudeShapeTargetOrdinalAssumed
             | Self::FeatureExtrudeOpaqueDistanceWordAssumed
             | Self::FeatureExtrudeStartFaceAbsentAssumed
@@ -4604,6 +4614,7 @@ impl F3dLossCode {
             | Self::BodyOverridePrecedenceAssumed
             | Self::OccurrenceAppearanceNative
             | Self::OccurrenceAppearanceAssumed
+            | Self::ExtrudeScopeColorOmitted
             | Self::VisualTokenAssumed
             | Self::BodyOverrideSuperseded => LossTaxonomy::AppearanceReduced,
             Self::XrefOwnerUnresolved
@@ -5063,6 +5074,7 @@ mod tests {
                 "appearance.body-override-precedence-assumed",
                 "appearance.occurrence-appearance-native",
                 "appearance.occurrence-appearance-assumed",
+                "appearance.extrude-scope-color-omitted",
                 "appearance.visual-token-assumed",
                 "appearance.body-override-superseded",
                 "feature.edge-reference-lost",
@@ -5315,6 +5327,7 @@ mod tests {
                 "feature.extrude-target-option-assumed",
                 "feature.extrude-through-all-controls-assumed",
                 "feature.extrude-side-control-assumed",
+                "feature.extrude-prefix-byte-assumed",
                 "feature.extrude-shape-target-ordinal-assumed",
                 "feature.extrude-opaque-distance-word-assumed",
                 "feature.extrude-start-face-absent-assumed",
