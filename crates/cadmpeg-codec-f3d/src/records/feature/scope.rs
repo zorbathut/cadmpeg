@@ -27,6 +27,7 @@ use super::direct_face::{
 };
 use super::emboss::DesignEmbossConstruction;
 use super::extrude::limit_face::DesignExtrudeLimitFace;
+use super::extrude::opposed_normal::DesignExtrudeOpposedNormal;
 use super::extrude::{
     DesignExtrudeOperation, DesignExtrudePrologue, DesignExtrudeSideControls,
     DesignExtrudeTargetWords, DesignExtrudeWalls,
@@ -360,6 +361,11 @@ cadmpeg_core::named_optional_field!(
     deserialize_extrude_target_words,
     DesignExtrudeTargetWords,
     "extrude_target_words"
+);
+cadmpeg_core::named_optional_field!(
+    deserialize_extrude_opposed_normal,
+    DesignExtrudeOpposedNormal,
+    "extrude_opposed_normal"
 );
 cadmpeg_core::named_optional_field!(
     deserialize_fixed_chamfer_parameters,
@@ -2327,6 +2333,7 @@ fn extrude_scope_is_absent(extrude: Option<&DesignExtrudeScope>) -> bool {
                 && extrude.extrude_native_profiles.is_none()
                 && extrude.join_consumed_bodies.is_none()
                 && extrude.extrude_limit_faces.is_empty()
+                && extrude.extrude_opposed_normal.is_none()
         }
     }
 }
@@ -2422,6 +2429,13 @@ pub(crate) struct DesignExtrudeScope {
     /// The faces of other components that end sides of the Extrude.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) extrude_limit_faces: Vec<DesignExtrudeLimitFace>,
+    /// The stored profile normal, where the Sketch has the opposite z axis.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_extrude_opposed_normal"
+    )]
+    pub(crate) extrude_opposed_normal: Option<DesignExtrudeOpposedNormal>,
 }
 
 /// Sweep construction and its independently decoded profile operand.
