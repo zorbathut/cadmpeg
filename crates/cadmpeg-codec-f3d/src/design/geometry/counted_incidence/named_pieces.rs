@@ -98,7 +98,8 @@ impl Edge<'_> {
             SketchGeometry::Curve(
                 PlanarCurve::Circle { center, radius } | PlanarCurve::Arc { center, radius, .. },
             ) => {
-                let [low, high] = self.range;
+                // A node on a whole circle does not divide it.
+                let [low, high] = if self.closed { [0.0, TAU] } else { self.range };
                 let (start_angle, end_angle) = if self.reversed {
                     (high, low)
                 } else {
@@ -151,15 +152,15 @@ fn ring_edges<'a>(
         curves.push((curve, segment));
     }
     let mut edges = Vec::<Edge<'a>>::new();
-    for (index, (curve, segment)) in curves.iter().enumerate() {
+    for (index, &(curve, segment)) in curves.iter().enumerate() {
         let mut cuts = Vec::new();
         for (_, (_, other)) in curves
             .iter()
             .enumerate()
             .filter(|(other, _)| *other != index)
         {
-            if !collect_coincident_cuts(segment, other, tolerance, &mut cuts, &mut Vec::new()) {
-                collect_crossing_cuts(segment, other, tolerance, &mut cuts);
+            if !collect_coincident_cuts(&segment, other, tolerance, &mut cuts, &mut Vec::new()) {
+                collect_crossing_cuts(&segment, other, tolerance, &mut cuts);
             }
         }
         let Some(partition) = CurvePieces::of(curve, &cuts, tolerance) else {
@@ -186,7 +187,7 @@ fn ring_edges<'a>(
                 )
             };
             join_along_line(&mut named, &partition, |parameter| {
-                leaves_line(point(parameter), segment, sketch, entities, tolerance)
+                leaves_line(point(parameter), &segment, sketch, entities, tolerance)
             });
         }
         for (range, against) in partition.ranges.iter().zip(&named) {
@@ -206,7 +207,7 @@ fn ring_edges<'a>(
                 return Ok(None);
             }
             let edge = Edge {
-                curve: *curve,
+                curve,
                 range: *range,
                 reversed: false,
                 ends: [from, to],
