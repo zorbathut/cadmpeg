@@ -280,7 +280,7 @@ fn join_along_line(
 ) {
     // Node `i` lies between the pieces `i` and `i + 1`.
     let nodes = partition
-        .pieces
+        .ranges
         .iter()
         .skip(1)
         .map(|[low, _]| *low)

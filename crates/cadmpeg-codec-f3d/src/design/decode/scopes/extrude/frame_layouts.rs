@@ -446,8 +446,8 @@ pub(super) struct Shifted {
 impl Shifted {
     /// The offset that a two-sided prologue needs before its reference count.
     const TWO_SIDED_END: usize = 193;
-    const PROFILE_LANE: [usize; 2] = [106, 110];
-    const OFFSET_LANE: [usize; 2] = [
+    pub(super) const PROFILE_LANE: [usize; 2] = [106, 110];
+    pub(super) const OFFSET_LANE: [usize; 2] = [
         offset_lane::FIRST_SIDE_EXTENT,
         offset_lane::SECOND_SIDE_EXTENT,
     ];
