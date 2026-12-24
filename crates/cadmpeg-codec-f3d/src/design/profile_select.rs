@@ -1487,6 +1487,7 @@ fn bind_one_extrude_profile_selection_indexed(
                                 history_state_id: scope.history_state_id(),
                                 previous_history_state_id: effective_previous_history_state_id,
                                 cut,
+                                reach: travel.reach(),
                             },
                         )?;
                         selections.push(selection);
@@ -2727,6 +2728,8 @@ pub(super) struct ExtrudeTransition {
     pub(super) history_state_id: Option<i64>,
     pub(super) previous_history_state_id: Option<i64>,
     pub(super) cut: bool,
+    /// The distance from the plane of the profile that no side passes.
+    pub(super) reach: Option<f64>,
 }
 
 pub(super) fn resolved_extrude_profile_selection(
@@ -2743,6 +2746,7 @@ pub(super) fn resolved_extrude_profile_selection(
         history_state_id,
         previous_history_state_id,
         cut,
+        reach,
     } = transition;
 
     let member_run = member_run(group, members);
@@ -2787,7 +2791,7 @@ pub(super) fn resolved_extrude_profile_selection(
             resolution,
             (state_id, previous_state_id),
             resolved_profiles.as_ref(),
-            None,
+            cap_regions::CapPlane::Farthest { reach },
         )? {
             resolution
                 .profile_work
