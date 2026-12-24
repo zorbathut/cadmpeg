@@ -40,6 +40,12 @@ impl PointDirectionVersion {
             tangent,
         })
     }
+
+    /// Whether the bytes after the input run have a settled frame, as in the
+    /// one version that stores the tangent prefix.
+    pub(crate) fn has_settled_tail(self) -> bool {
+        self.tangent_prefix
+    }
 }
 
 #[cfg(test)]
