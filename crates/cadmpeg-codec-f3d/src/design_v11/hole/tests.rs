@@ -22,6 +22,7 @@ use crate::records::topology::face::{DesignFaceOperand, DesignFaceOperandDraft};
 use crate::records::topology::historical_context::DesignHistoricalFaceSupportContext;
 use crate::test_support::design_type_row;
 use cadmpeg_core::serde_erase::json;
+use cadmpeg_ir::design::selection::Anchor;
 use cadmpeg_ir::report::loss::LossNote;
 use cadmpeg_ir::scalar::FiniteReal;
 

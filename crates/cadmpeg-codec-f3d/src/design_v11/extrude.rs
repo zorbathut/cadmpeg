@@ -25,7 +25,7 @@ use cadmpeg_ir::design::options::{
 };
 use cadmpeg_ir::design::parameter::ParameterValue;
 use cadmpeg_ir::design::selection::{
-    Anchor, NativeOwner, Ordered, OrderedSelection, PickTarget, Picked, Picks,
+    NativeOwner, Ordered, OrderedSelection, PickTarget, Picked, Picks,
 };
 use cadmpeg_ir::design::units::{Quantity, ValueKind};
 use cadmpeg_ir::math::Vector3;
@@ -33,7 +33,7 @@ use cadmpeg_ir::report::loss::LossNote;
 use cadmpeg_ir::scalar::{Angle, Length};
 use cadmpeg_ir::units::FinitePoint3;
 
-use super::body::{input, output, Source, MM_PER_CM};
+use super::body::{input, names_bodies, output, Source, MM_PER_CM, TARGET_BODIES};
 use super::pattern::has_role;
 use super::read::{sketch_operands, ProfileFrame};
 use crate::design::decode::body_consumers::EXTRUDE_TYPE_GUID;
@@ -50,7 +50,7 @@ use crate::records::feature::fixed_parameters::{
 };
 use crate::records::feature::scope::DesignExtrudeScope;
 use crate::records::topology::construction::DesignConstructionOperandGroup;
-use crate::records::topology::extrude_selection::{DesignExtrudeFaceRole, DesignOperandRole};
+use crate::records::topology::extrude_selection::DesignExtrudeFaceRole;
 use chain::wall_sides;
 use target_side::Heights;
 
@@ -708,31 +708,17 @@ pub(super) fn profile(source: &mut Source<'_>) -> OrderedSelection {
 /// The bodies that an extrusion, a revolution, a pipe, or a solid primitive acts
 /// on.
 pub(super) fn targets(operation: DesignExtrudeOperation, source: &mut Source<'_>) -> Targets {
-    let bodies = |group: &&Group| {
-        matches!(
-            group.role(),
-            DesignOperandRole::BODIES_A | DesignOperandRole::BODIES_B
-        ) || participant_group(operation, group, source)
+    let bodies = |source: &Source<'_>, group: &Group| {
+        names_bodies(group.role()) || participant_group(operation, group, source)
     };
-    let held = source.read.groups(source.scope).iter().any(bodies);
-    if operation == DesignExtrudeOperation::NewBody {
-        if held {
-            source.unstated("the bodies of a new body");
-        }
-        return Targets::unread(Anchor::Input);
-    }
-    if !held {
-        // There is no body to act on in an empty state.
-        if !source.scope.input_states.iter().any(|state| state.empty) {
-            source.unread.push("the target bodies");
-        }
-        return Targets::unread(Anchor::Input);
-    }
+    let mut groups = source.read.groups(source.scope).iter();
+    let held = groups.any(|group| bodies(source, group));
+    source.targets(operation, held, |source| {
     let records = source
         .read
         .groups(source.scope)
         .iter()
-        .filter(|group| bodies(group))
+        .filter(|group| bodies(source, group))
         .flat_map(|group| group.members().iter().map(|member| member.value))
         .collect::<std::collections::BTreeSet<_>>();
     let unverified = source
@@ -756,7 +742,8 @@ pub(super) fn targets(operation: DesignExtrudeOperation, source: &mut Source<'_>
             ),
         );
     }
-    Targets::Selected(source.records(records, "the target bodies"))
+        source.records(records, TARGET_BODIES)
+    })
 }
 
 fn participant_group(
@@ -1748,7 +1735,7 @@ pub(super) fn resolve_symmetric_measures(
     let empty_start_features: std::collections::BTreeSet<_> = records
         .design_parameter_scopes
         .iter()
-        .filter(|scope| scope.input_states.iter().any(|state| state.empty))
+        .filter(|scope| scope.enters_empty_state())
         .map(crate::record_ids::neutral_feature_id)
         .collect();
 
