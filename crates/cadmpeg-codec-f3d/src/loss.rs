@@ -608,6 +608,9 @@ pub(crate) enum F3dLossCode {
     FeaturePatternFeatureSeedSubstituted,
     /// A Revolve plane target is read from the `WorkPlane` scope at the record after its selection identity.
     FeatureRevolvePlaneWorkPlaneAssumed,
+    /// The profile of a partial Revolve shows no side of the axis, so the
+    /// direction of the axis is assumed.
+    FeatureRevolveAxisSenseAssumed,
     FeatureMirrorPlaneWorkPlaneAssumed,
     /// The plane of a component mirror is read in the component that contains
     /// the seed, and the axes of seed and copy do not confirm it.
@@ -2131,6 +2134,7 @@ impl F3dLossCode {
             Self::FeatureMirrorPlaneWorkPlaneAssumed => "feature.mirror-plane-work-plane-assumed",
             Self::FeatureMirrorPlaneFrameAssumed => "feature.mirror-plane-frame-assumed",
             Self::FeatureRevolvePlaneWorkPlaneAssumed => "feature.revolve-plane-work-plane-assumed",
+            Self::FeatureRevolveAxisSenseAssumed => "feature.revolve-axis-sense-assumed",
             Self::FeatureCircularPatternControlsAssumed => {
                 "feature.circular-pattern-controls-assumed"
             }
@@ -3235,6 +3239,7 @@ impl F3dLossCode {
             | Self::FeatureMirrorPlaneWorkPlaneAssumed
             | Self::FeatureMirrorPlaneFrameAssumed
             | Self::FeatureRevolvePlaneWorkPlaneAssumed
+            | Self::FeatureRevolveAxisSenseAssumed
             | Self::FeatureCircularPatternControlsAssumed
             | Self::FeaturePatternPayloadSeedUnconfirmed
             | Self::FeatureRectangularPatternDistanceFormAssumed
@@ -3955,6 +3960,7 @@ impl F3dLossCode {
             | Self::FeatureMirrorPlaneWorkPlaneAssumed
             | Self::FeatureMirrorPlaneFrameAssumed
             | Self::FeatureRevolvePlaneWorkPlaneAssumed
+            | Self::FeatureRevolveAxisSenseAssumed
             | Self::FeatureCircularPatternControlsAssumed
             | Self::FeaturePatternPayloadSeedUnconfirmed
             | Self::FeatureRectangularPatternDistanceFormAssumed
@@ -4883,6 +4889,7 @@ mod tests {
                 "feature.timeline-owner-unpaired",
                 "feature.pattern-feature-seed-substituted",
                 "feature.revolve-plane-work-plane-assumed",
+                "feature.revolve-axis-sense-assumed",
                 "feature.mirror-plane-work-plane-assumed",
                 "feature.mirror-plane-frame-assumed",
                 "feature.circular-pattern-controls-assumed",
