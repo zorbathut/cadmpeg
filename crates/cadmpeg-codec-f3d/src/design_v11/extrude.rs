@@ -1543,6 +1543,11 @@ fn unused(
             | Form::TwoSidedDistanceToFaceControlOne
             | Form::TwoSidedToFaces
     ) && groups.iter().any(|group| LimitGroups::shape(group));
+    // Without a start group, the seventh slot names the bodies of the side.
+    let (ended, body) = (
+        ended && !faces.start_absent,
+        body || ended && faces.start_absent,
+    );
     let unknown = source.own_parameters().any(|parameter| {
         !ROLES
             .iter()
