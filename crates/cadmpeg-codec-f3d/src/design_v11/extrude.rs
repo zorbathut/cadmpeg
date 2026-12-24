@@ -287,7 +287,15 @@ pub(super) fn extrude(
     if span.is_none() {
         source.unstated("the extent");
     }
-    let origin = origin(prologue, &measures, &faces, reversed, source, losses);
+    let origin = origin(
+        prologue,
+        &measures,
+        &faces,
+        reversed,
+        &mut native_options,
+        source,
+        losses,
+    );
     assumptions(prologue, stored.extrude_side_controls, source, losses);
     walls_behind_opaque_word(prologue, stored.extrude_walls.as_ref(), source, losses);
     if let Some(controls) = stored.extrude_side_controls {
@@ -1041,6 +1049,9 @@ fn extent(
                 {
                     Some("between its two target planes, of which one is in another component and no stored cap confirms it at the stored placements")
                 }
+                Some(_) if other_component::starts_by_name(faces, source) => {
+                    Some("between its two target planes from its start face in another component, which no stored cap confirms at the stored placements")
+                }
                 Some(_) => None,
             };
             let sense = |sign: f64| Sense {
@@ -1108,6 +1119,9 @@ fn extent(
                         .is_some_and(|group| other_component::is_placed_by_name(group, source)) =>
                 {
                     Some("to its target in another component, which no stored cap confirms at the stored placements")
+                }
+                Some(_) if other_component::starts_by_name(faces, source) => {
+                    Some("from its start face in another component, which no stored cap confirms at the stored placements")
                 }
                 Some(_) => None,
             };
@@ -1258,7 +1272,8 @@ fn to_group(
         return Limit::ToPlane(plane);
     }
     let mut target = source.members(Some(group), TARGET);
-    other_component::state(group, side, &mut target, native_options, source);
+    let limited = other_component::FaceLimit::Side(side);
+    other_component::state(group, limited, &mut target, native_options, source);
     let offset = offset.and_then(|offset| {
         let turn = facing(group, source).map(|cosine| (cosine * sense.sign).signum());
         match turn.and_then(|turn| offset.length(turn)) {
@@ -1371,6 +1386,7 @@ fn origin(
     measures: &Measures,
     faces: &LimitGroups<'_>,
     reversed: Option<bool>,
+    native_options: &mut NativeOptions,
     source: &mut Source<'_>,
     losses: &mut Vec<LossNote>,
 ) -> Option<ExtrudeOrigin> {
@@ -1438,10 +1454,10 @@ fn origin(
         }
         cosine => offset.length(cosine.map_or(1.0, |cosine| (cosine * sign).signum())),
     });
-    Some(ExtrudeOrigin::Faces {
-        faces: source.members(Some(group), START),
-        offset,
-    })
+    let mut faces = source.members(Some(group), START);
+    let limited = other_component::FaceLimit::Start;
+    other_component::state(group, limited, &mut faces, native_options, source);
+    Some(ExtrudeOrigin::Faces { faces, offset })
 }
 
 /// Keep the nonzero control fields of the sides as native options and charge
