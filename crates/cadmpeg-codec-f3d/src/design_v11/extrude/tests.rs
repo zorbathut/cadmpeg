@@ -172,6 +172,8 @@ fn over_face_at(z: f64, form: Form, normal: Vector3, reversed: bool) -> Document
     let mut extrusion = extrusion(stored(form));
     let profile = DesignSketchProfileOperand::try_new(DesignSketchProfileOperandDraft {
         sketch_absent: false,
+        text_record_index: None,
+        selection_unread: false,
         scope_reference_ordinal: 0,
         record_index: 101,
         byte_offset: 300,
@@ -1931,6 +1933,7 @@ mod place_in_target;
 mod plane_targets;
 mod separate_sketches;
 mod side_controls;
+mod sketch_operands;
 mod symmetric_measure;
 mod tapered_through_all;
 mod target_place;

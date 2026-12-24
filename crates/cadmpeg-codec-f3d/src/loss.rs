@@ -1234,6 +1234,9 @@ pub(crate) enum F3dLossCode {
     /// A profile selection within a Sketch resolves to no region of the Sketch
     /// curves and stays a native pick. The message names the reason.
     FeatureProfileRegionUnresolved,
+    /// A profile is read as the whole Sketch, because no region is read from
+    /// its stored selection.
+    FeatureProfileWholeSketchAssumed,
     /// The status record of a typed profile member lists a
     /// `PROFILE_REFERENCE_LOST` record. The member contributes a region only
     /// when its complete group resolves.
@@ -2555,6 +2558,7 @@ impl F3dLossCode {
             Self::FeatureProfilePartialEntryAssumed => "feature.profile-partial-entry-assumed",
             Self::FeatureProfileRegionIdentitiesStale => "feature.profile-region-identities-stale",
             Self::FeatureProfileRegionUnresolved => "feature.profile-region-unresolved",
+            Self::FeatureProfileWholeSketchAssumed => "feature.profile-whole-sketch-assumed",
             Self::FeatureProfileMemberReferenceLost => "feature.profile-member-reference-lost",
             Self::FeatureProfileEntryKindAssumed => "feature.profile-entry-kind-assumed",
             Self::FeatureProfileTextGlyphsAssumed => "feature.profile-text-glyphs-assumed",
@@ -3555,6 +3559,7 @@ impl F3dLossCode {
             | Self::FeatureProfileLoopFlagsAssumed
             | Self::FeatureProfileRegionIdentitiesStale
             | Self::FeatureProfileRegionUnresolved
+            | Self::FeatureProfileWholeSketchAssumed
             | Self::FeatureProfileMemberReferenceLost
             | Self::FeatureProfileEntryKindAssumed
             | Self::FeatureProfileTextGlyphsAssumed
@@ -4286,6 +4291,7 @@ impl F3dLossCode {
             | Self::FeatureProfileLoopFlagsAssumed
             | Self::FeatureProfileRegionIdentitiesStale
             | Self::FeatureProfileRegionUnresolved
+            | Self::FeatureProfileWholeSketchAssumed
             | Self::FeatureProfileMemberReferenceLost
             | Self::FeatureProfileEntryKindAssumed
             | Self::FeatureProfileTextGlyphsAssumed
@@ -5248,6 +5254,7 @@ mod tests {
                 "feature.profile-cut-regions-assumed",
                 "feature.profile-region-identities-stale",
                 "feature.profile-region-unresolved",
+                "feature.profile-whole-sketch-assumed",
                 "feature.profile-member-reference-lost",
                 "feature.profile-entry-kind-assumed",
                 "feature.profile-text-glyphs-assumed",
