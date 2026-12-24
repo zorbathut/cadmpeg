@@ -820,7 +820,7 @@ fn start_of_a_replaced_face(
         &histories,
         &HashMap::new(),
     );
-    direct_hole_start_face(&scope, &operands).map(|(record, placed)| (record, placed.slot))
+    direct_hole_start_face(&scope, &operands)
 }
 
 #[test]
