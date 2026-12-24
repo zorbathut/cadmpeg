@@ -1623,6 +1623,18 @@ sha256 = "0a1577f7e126fe7a1cc52ffb00f461ea8f4146054c6e205dbc90bba0bf6aa3ad"
 notes = "CC0 Fusion API save. The marker stands before the item that cuts and pastes occurrence A:1 of the root into X:1."
 
 [[file]]
+filename = "f3d/revolve_root_sketch_moved.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-23"
+license = "CC0-1.0"
+sha256 = "9d9cec8e4e430dc8deb70faef9fc2d24c9521a26103a5833f2f4616943d46d16"
+notes = "CC0 Fusion API save. A Revolve in component B, a 10 mm box at (50, 0, 0) mm, cuts a 4 x 4 mm rectangle of a root Sketch in a full turn about its side y = 2 mm, 919.123 mm³ left. A captured position then moves B to (60, 0, 0) mm."
+
+[[file]]
 filename = "f3d/revolve_two_sides_negative.f3d"
 format = "f3d"
 dialect = "f3d:manifest-3-2-0-0"
