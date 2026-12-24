@@ -1354,6 +1354,7 @@ mod marked_fields;
 mod remove_body_tail;
 mod reverse_normal;
 mod stored_body_identity;
+mod unfold;
 mod unstored;
 
 mod extrude_extents {
