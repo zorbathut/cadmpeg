@@ -733,9 +733,24 @@ fn a_recipe_of_several_entries_without_a_successor_record_closes_at_its_end() {
     }
 
     let entries = [("592", 11), ("612", 16)];
-    let (bytes, recipe_at, _) = member_with_recipe_entries(&entries, 1);
+    let (mut bytes, recipe_at, next_at) = member_with_recipe_entries(&entries, 1);
     let recipe = member_recipe(recipe_at);
     assert_eq!(unique_body_recipe(&bytes, &header, &[&recipe]), None);
+    let item = [1_u32, 0, 0, 1, 468, 0].map(u32::to_le_bytes).concat();
+    let tail = bytes.split_off(recipe_at - 4);
+    bytes.extend_from_slice(&item);
+    bytes.extend_from_slice(&tail);
+    let recipe = member_recipe(recipe_at + item.len());
+    assert_eq!(
+        unique_body_recipe(&bytes, &header, &[&recipe]),
+        Some(&recipe)
+    );
+    let operand = parse_body_recipe_operand(&bytes, &member_group(), 0, &header, &recipe)
+        .expect("body recipe operand with a further item");
+    assert_eq!(
+        operand.next_byte_offset(),
+        u64_from_index(next_at + item.len())
+    );
 
     let (mut bytes, recipe_at, next_at) = member_with_recipe_entries(&entries, 0);
     bytes[next_at] = 4;
