@@ -1845,6 +1845,8 @@ pub(crate) enum F3dLossCode {
     DesignIntentUnreadable,
     /// A body presentation display name matches multiple body bindings or conflicts on one body.
     BodyDisplayNameAmbiguous,
+    /// A body takes its display name from a body-presentation record whose material members are not read.
+    BodyDisplayNameAssumed,
     /// A body presentation owner's material envelope does not resolve to one model body.
     BodyPresentationOwnerUnresolved,
     /// Constructed planes assign conflicting display names to one `WorkPlane` scope.
@@ -3005,6 +3007,7 @@ impl F3dLossCode {
             Self::DesignIntentUndecoded => "design.intent-undecoded",
             Self::DesignIntentUnreadable => "design.intent-unreadable",
             Self::BodyDisplayNameAmbiguous => "design.body-display-name-ambiguous",
+            Self::BodyDisplayNameAssumed => "design.body-display-name-assumed",
             Self::BodyPresentationOwnerUnresolved => "design.body-presentation-owner-unresolved",
             Self::WorkPlaneDisplayNameAmbiguous => "work-plane.display-name-ambiguous",
             Self::WorkPlaneDisplayNameUndecoded => "work-plane.display-name-undecoded",
@@ -3823,6 +3826,7 @@ impl F3dLossCode {
             | Self::ManifestAssetFolderInferred
             | Self::UnindexedRecordsRetained
             | Self::BodyDisplayNameAmbiguous
+            | Self::BodyDisplayNameAssumed
             | Self::WorkPlaneDisplayNameAmbiguous
             | Self::WorkPlaneDisplayNameUndecoded
             | Self::DesignSketchLocusUnplaced
@@ -4612,6 +4616,7 @@ impl F3dLossCode {
             | Self::MeshAttributeNotTransferred
             | Self::TsplineRadialMapUnresolved
             | Self::BodyDisplayNameAmbiguous
+            | Self::BodyDisplayNameAssumed
             | Self::WorkPlaneDisplayNameAmbiguous
             | Self::WorkPlaneDisplayNameUndecoded => LossTaxonomy::AttributesNotTransferred,
             Self::BrepBlobUndecoded
@@ -5588,6 +5593,7 @@ mod tests {
                 "design.intent-undecoded",
                 "design.intent-unreadable",
                 "design.body-display-name-ambiguous",
+                "design.body-display-name-assumed",
                 "design.body-presentation-owner-unresolved",
                 "work-plane.display-name-ambiguous",
                 "work-plane.display-name-undecoded",
