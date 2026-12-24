@@ -1095,6 +1095,17 @@ fn build_occurrence_brep_sources<'a>(
     out
 }
 
+/// The one BREP that every referenced candidate face of `operand` names.
+fn datum_face_source(operand: &crate::records::topology::face::DesignFaceOperand) -> Option<&str> {
+    let mut sources = operand
+        .candidate_faces
+        .iter()
+        .filter(|face| !operand.unreferenced_candidate_faces.contains(face))
+        .map(|face| body_brep_source(face.as_str()));
+    let source = sources.next()??;
+    sources.all(|other| other == Some(source)).then_some(source)
+}
+
 fn body_brep_source(body_id: &str) -> Option<&str> {
     body_id
         .split_once("brep/")?
@@ -1633,6 +1644,8 @@ struct OperandSlots<'a> {
     /// geometry of its datum.
     datum_inputs: HashMap<OperandKey<'a>, &'a DesignDatumEntity>,
     datum_face_candidates: HashMap<OperandKey<'a>, Option<Vec<i64>>>,
+    /// The one BREP that the referenced faces of a datum operand name.
+    datum_face_sources: HashMap<OperandKey<'a>, &'a str>,
     bodies: HashMap<OperandKey<'a>, Option<BodyRecipeSlots>>,
     /// Every body operand whose design link and agreeing face clauses name two
     /// bodies.
@@ -1832,6 +1845,7 @@ impl<'a> OperandSlots<'a> {
             .filter_map(|scope| Some((native_stream(&scope.id)?, scope.record_index)))
             .collect::<HashSet<_>>();
         let mut datum_face_candidates: HashMap<OperandKey<'a>, Option<Vec<i64>>> = HashMap::new();
+        let mut datum_face_sources = HashMap::new();
         for operand in &records.design_face_operands {
             let Some(stream) = native_stream(&operand.id) else {
                 continue;
@@ -1853,6 +1867,9 @@ impl<'a> OperandSlots<'a> {
                 &operand.unreferenced_candidate_faces,
                 &operand.alternate_selector_candidate_faces,
             ) {
+                if let Some(source) = datum_face_source(operand) {
+                    datum_face_sources.insert(key, source);
+                }
                 datum_face_candidates
                     .entry(key)
                     .and_modify(|held| {
@@ -2190,6 +2207,7 @@ impl<'a> OperandSlots<'a> {
         Self {
             datum_inputs,
             datum_face_candidates,
+            datum_face_sources,
             bodies,
             disputed_bodies,
             component_bodies,
@@ -2258,6 +2276,11 @@ impl<'a> OperandSlots<'a> {
                 })
                 .collect(),
         }
+    }
+
+    /// The BREP of the datum candidates of an operand without a history.
+    fn datum_source(&self, key: OperandKey<'_>) -> Option<&'a str> {
+        self.datum_face_sources.get(&key).copied()
     }
 
     fn resolve_datum(&self, key: OperandKey<'_>) -> Option<(EntityKind, Vec<i64>, bool)> {
@@ -4778,6 +4801,11 @@ impl FeatureWalker<'_, '_> {
                     record,
                 ))
             });
+        let source = source.or_else(|| {
+            let record = u32::try_from(value).ok().filter(|_| datum_candidates)?;
+            let key = (self.stream, self.scope_record_index, record);
+            self.slots.datum_source(key)
+        });
         if self.datum_element && !datum_candidates && slots.len() != 1 {
             return None;
         }
@@ -5524,6 +5552,7 @@ impl FeatureWalker<'_, '_> {
         let matched_entity = if stored.is_empty() {
             None
         } else {
+            let source = self.brep_source.or_else(|| self.slots.datum_source(key));
             self.slots.resolve_datum(key).and_then(|(kind, slots, _)| {
                 if kind != EntityKind::Face {
                     return None;
@@ -5537,7 +5566,7 @@ impl FeatureWalker<'_, '_> {
                     match self.states.slot_entities(
                         &stored,
                         self.prefix,
-                        self.brep_source,
+                        source,
                         EntityKind::Face,
                         slot,
                     ) {
@@ -5548,7 +5577,7 @@ impl FeatureWalker<'_, '_> {
                     let entity = self.states.match_slot(
                         &stored,
                         self.prefix,
-                        self.brep_source,
+                        source,
                         EntityKind::Face,
                         slot,
                     )?;
