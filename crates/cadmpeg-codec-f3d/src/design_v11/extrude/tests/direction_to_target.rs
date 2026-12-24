@@ -140,7 +140,9 @@ fn an_unclosed_start_group_gives_no_direction() {
     for (unclosed, known) in [(110, false), (130, true)] {
         let mut document = length(over_face(form, UP, false), "ProfileOffset", 12.0);
         let scope = &mut document.records.design_parameter_scopes[0];
+        let faces = std::mem::take(&mut scope.input_states);
         *scope = with_unclosed(scope.clone(), &[100, 101, 110, 120, 121, 130], &[unclosed]);
+        scope.input_states = faces;
         let stated = document.groups([end(3, 120, 121)]).stated();
         assert_eq!(reversed(&stated), Some(known), "{unclosed}");
         assert_eq!(stated.noted(ASSUMED), !known, "{unclosed}");
