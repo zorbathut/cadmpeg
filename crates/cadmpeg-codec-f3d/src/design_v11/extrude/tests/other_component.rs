@@ -23,7 +23,7 @@ fn place(key: &str, z: f64) -> DesignOccurrencePlace {
 
 /// An Extrude in occurrence 1, 10 mm above the root, to a face of occurrence
 /// 2, which was 17 mm above the root at the pick and is `z` above it now.
-fn to_other_component(z: f64) -> Document {
+pub(super) fn to_other_component(z: f64) -> Document {
     let mut document = over_face(to(DesignExtrudeExtent::OneSidedToFace), UP, true)
         .groups([end(1, 120, 121)])
         .occurrences(&["1", "2"]);
