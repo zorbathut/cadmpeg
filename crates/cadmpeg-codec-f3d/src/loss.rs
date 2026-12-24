@@ -1029,6 +1029,10 @@ pub(crate) enum F3dLossCode {
     /// share.
     HistoricalEdgeSelectionFirstSidePairAssumed,
     HistoricalEdgeSelectionSideNeighborAssumed,
+    /// The two-clause tail of a `SurfaceExtend` recipe selects an edge that the
+    /// standard rules do not select, in the entering state or in one of the
+    /// terminal states.
+    HistoricalEdgeSelectionTwoClauseTailAssumed,
     /// An `EdgeFlange` member whose recipe names select no edge takes the one
     /// boundary edge that the flange updates.
     HistoricalEdgeSelectionUpdatedEdgeAssumed,
@@ -2435,6 +2439,9 @@ impl F3dLossCode {
             Self::HistoricalEdgeSelectionSideNeighborAssumed => {
                 "history.edge-selection-side-neighbor-assumed"
             }
+            Self::HistoricalEdgeSelectionTwoClauseTailAssumed => {
+                "history.edge-selection-two-clause-tail-assumed"
+            }
             Self::HistoricalEdgeSelectionUpdatedEdgeAssumed => {
                 "history.edge-selection-updated-edge-assumed"
             }
@@ -3488,6 +3495,7 @@ impl F3dLossCode {
             | Self::HistoricalEdgeSelectionDeletedSetAssumed
             | Self::HistoricalEdgeSelectionLeftoverAssumed
             | Self::HistoricalEdgeSelectionSideNeighborAssumed
+            | Self::HistoricalEdgeSelectionTwoClauseTailAssumed
             | Self::HistoricalEdgeSelectionUpdatedEdgeAssumed
             | Self::HistoricalEdgeSelectionFirstSidePairAssumed
             | Self::HistoricalEdgeContinuityAssumedSharp
@@ -4230,6 +4238,7 @@ impl F3dLossCode {
             | Self::HistoricalEdgeSelectionDeletedSetAssumed
             | Self::HistoricalEdgeSelectionLeftoverAssumed
             | Self::HistoricalEdgeSelectionSideNeighborAssumed
+            | Self::HistoricalEdgeSelectionTwoClauseTailAssumed
             | Self::HistoricalEdgeSelectionUpdatedEdgeAssumed
             | Self::HistoricalEdgeSelectionFirstSidePairAssumed
             | Self::HistoricalEdgeContinuityAssumedSharp
@@ -5193,6 +5202,7 @@ mod tests {
                 "history.edge-selection-leftover-assumed",
                 "history.edge-selection-first-side-pair-assumed",
                 "history.edge-selection-side-neighbor-assumed",
+                "history.edge-selection-two-clause-tail-assumed",
                 "history.edge-selection-updated-edge-assumed",
                 "history.edge-continuity-assumed-sharp",
                 "history.edge-face-member-changed-face-assumed",

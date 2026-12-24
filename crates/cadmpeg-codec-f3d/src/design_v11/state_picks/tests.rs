@@ -1952,3 +1952,4 @@ mod other_component_limit;
 mod paged_bits;
 mod pattern_edge_source;
 mod sketch_derivation_candidates;
+mod surface_extend_tail;
