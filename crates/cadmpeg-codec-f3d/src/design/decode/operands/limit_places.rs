@@ -62,7 +62,7 @@ impl LimitPlaces {
     /// Whether the places are two occurrences, of two components or of one. Two
     /// equal occurrence paths name one place.
     fn apart(&self) -> bool {
-        self.own.place.keys != self.target.place.keys
+        !self.own.place.is_same_occurrence(&self.target.place)
     }
 }
 
