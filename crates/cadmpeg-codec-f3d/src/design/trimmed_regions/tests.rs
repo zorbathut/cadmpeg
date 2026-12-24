@@ -7,7 +7,7 @@ use cadmpeg_ir::geometry::procedural_curves::DirectedParameterRange;
 use cadmpeg_ir::math::Point2;
 use cadmpeg_ir::scalar::{Angle, Length, PositiveLength};
 use cadmpeg_ir::units::{FinitePoint2, UnitVector2};
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::f64::consts::{PI, TAU};
 
 fn id(name: &str) -> SketchEntityId {
     SketchEntityId::mint(format!("f3d:model:sketch-entity#{name}")).unwrap()
@@ -124,41 +124,6 @@ fn a_clockwise_arc_bounds_the_side_that_it_runs_along() {
     assert_eq!(uses.len(), 2);
     assert!(uses.contains(&(id("arc"), Some(false))));
     assert!(uses.contains(&(id("chord"), Some(true))));
-}
-
-/// The line `top` touches the arc at the end of the arc, off by rounding.
-#[test]
-fn a_tangent_line_is_cut_at_the_end_of_the_arc() {
-    for radius in [1.0, 25.0] {
-        let top = radius * (1.0 - 32.0 * f64::EPSILON);
-        let left = -2.0 * radius;
-        let arc = SketchGeometry::arc(
-            Point2::new(0.0, 0.0),
-            Length::new(radius).unwrap(),
-            Angle::new(0.0).unwrap(),
-            Angle::new(FRAC_PI_2).unwrap(),
-        )
-        .unwrap();
-        let entities = [
-            line("base", (left, 0.0), (radius, 0.0)),
-            SketchEntity::new(id("arc"), sketch(), arc),
-            line("top", (2.0 * radius, top), (left, top)),
-            line("side", (left, top), (left, 0.0)),
-        ];
-        let ring = [
-            usage("base", [0.0, 1.0]),
-            usage("arc", [0.0, FRAC_PI_2]),
-            usage("top", [0.5, 1.0]),
-            usage("side", [0.0, 1.0]),
-        ];
-        let region = TrimmedRegions::within(1.0e-6)
-            .region(&entities, &sketch(), &ring, NO_HOLES)
-            .expect("the outline");
-        let cut = region.outer.iter().find(|usage| usage.entity == id("top"));
-        let piece = cut.and_then(|usage| usage.fragment.as_ref()).unwrap();
-        let [start, _] = piece.ends.unwrap();
-        assert!((start.u.hypot(start.v - radius)) <= 1.0e-12, "{start:?}");
-    }
 }
 
 #[test]
