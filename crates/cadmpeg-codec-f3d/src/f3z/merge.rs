@@ -450,13 +450,7 @@ impl MergeSession<'_, '_> {
                     self.decoded,
                     self.design,
                 ) {
-                    Ok((
-                        component,
-                        component_poses,
-                        component_sources,
-                        component_joints,
-                        walk,
-                    )) => {
+                    Ok((component, component_poses, component_sources, component_joints, walk)) => {
                         self.histories.insert(
                             format!("{occurrence}@"),
                             (reference.relative_path.as_str().to_owned(), walk),
