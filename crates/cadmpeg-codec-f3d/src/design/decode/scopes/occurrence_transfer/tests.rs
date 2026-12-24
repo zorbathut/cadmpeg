@@ -314,7 +314,8 @@ fn a_copy_prefix_reads_with_typed_references() {
         bytes.extend_from_slice(&1u32.to_le_bytes());
         typed(&mut bytes, 14);
 
-        let prefix = copy_paste_prefix(&bytes, 0).unwrap();
+        let prefix = copy_paste_prefix(&bytes, 0, None);
+        assert!(prefix.complete);
         assert_eq!(prefix.relation_record_index, Some(14));
         assert_eq!(prefix.table_at, Some(table_at));
         assert_eq!(
