@@ -13,8 +13,7 @@ use crate::records::feature::scope::{
 use crate::records::feature::sheet_metal::seam::{
     DesignCornerClosureOperation, DesignCornerRelief,
 };
-use crate::records::sheet_metal_settings::CORNER_GUID;
-use crate::records::sheet_metal_settings::SETTINGS_GUID;
+use crate::records::sheet_metal_settings::{CORNER_GUID, SETTINGS_GUID};
 use cadmpeg_core::decode::View;
 
 const CORNER_CLOSURE_GUID: &str = "25C0150F-1326-46F3-8F4F-BAA52D09251E";
