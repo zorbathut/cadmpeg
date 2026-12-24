@@ -779,7 +779,7 @@ fn a_member_that_only_a_history_only_pair_names_is_no_current_body() {
         )
         .expect("a BodiesRoot member")
     };
-    let current = crate::decode::names_current_body;
+    let current = crate::decode::declares_current_body;
     assert!(!current(&[], &[]));
     assert!(!current(&[pair(7, true)], &[member(7)]));
     assert!(current(&[pair(7, true)], &[member(7), member(8)]));

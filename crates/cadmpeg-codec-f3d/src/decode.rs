@@ -1655,10 +1655,10 @@ pub(crate) fn saved_free_edge_bodies_loss(
     )))
 }
 
-/// Whether a body-map pair of `bindings` or a `BodiesRoot` member of `members`
-/// names a body that is not in the past of the design. A body that only
-/// history-only pairs name has no body to place later.
-fn names_current_body(
+/// Whether the Design streams name a body that can be in the current model: a
+/// body-map pair that is not history-only, or a `BodiesRoot` member that no
+/// history-only pair of its stream names.
+fn declares_current_body(
     bindings: &[crate::records::bodies::DesignBodyBinding],
     members: &[crate::records::bodies::DesignBodyMember],
 ) -> bool {
@@ -1671,7 +1671,7 @@ fn names_current_body(
                 binding.entity_suffix,
             )
         })
-        .collect::<std::collections::HashSet<_>>();
+        .collect::<std::collections::BTreeSet<_>>();
     bindings.iter().any(|binding| !binding.history_only)
         || members.iter().any(|member| {
             !past.contains(&(crate::ids::native_stream(member.id()), member.entity_suffix))
@@ -2514,7 +2514,7 @@ impl<'a> F3dDecodeSession<'a> {
         );
         let bodies = finalize_path.component_bodies(
             &self.ir.geometry.bodies,
-            names_current_body(&prereqs.design_body_bindings, &prereqs.design_body_members)
+            declares_current_body(&prereqs.design_body_bindings, &prereqs.design_body_members)
                 || container::text_brep_names(scan).next().is_some(),
         );
         let hidden_bodies = self
@@ -2903,7 +2903,7 @@ impl<'a> F3dDecodeSession<'a> {
                 };
                 let brep_streams = container::design_breps(scan).count();
                 let holds_past_bodies_only = !self.native.design_body_bindings.is_empty()
-                    && !names_current_body(
+                    && !declares_current_body(
                         &self.native.design_body_bindings,
                         &self.native.design_body_members,
                     );
