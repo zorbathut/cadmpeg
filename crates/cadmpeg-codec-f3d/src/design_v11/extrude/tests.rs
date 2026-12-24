@@ -1952,6 +1952,7 @@ fn a_member_extrude_can_pick_a_synthesized_sketch_owner() {
     );
 }
 
+mod absent_limits;
 mod cut_taper;
 mod direction_to_target;
 mod mixed_profile_walls;
