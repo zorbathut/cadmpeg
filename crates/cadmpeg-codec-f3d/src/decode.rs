@@ -1723,8 +1723,6 @@ struct F3dDecodeSession<'a> {
     /// The owner that the component-ownership rule gives each history-only
     /// body-map pair, by pair id.
     history_owners: std::collections::HashMap<String, crate::design::components::HistoryPairOwner>,
-    /// The compact legacy placements whose instances the pose passes can place.
-    insertion_frames: InsertionFrames,
     /// The local occurrence carriers whose two-element component path gives no pose.
     superseded_poses: std::collections::BTreeSet<String>,
     /// The compact legacy placements whose instances the pose passes can place.
@@ -1876,7 +1874,6 @@ impl<'a> F3dDecodeSession<'a> {
                 scope_histories: std::collections::HashMap::new(),
                 parameters: Vec::new(),
                 history_owners: std::collections::HashMap::new(),
-                insertion_frames: InsertionFrames::default(),
                 superseded_poses: std::collections::BTreeSet::new(),
                 insertion_frames: InsertionFrames::default(),
                 sketches: crate::design::sketches::Sketches::default(),
@@ -1954,7 +1951,6 @@ impl<'a> F3dDecodeSession<'a> {
                 scope_histories: std::collections::HashMap::new(),
                 parameters: Vec::new(),
                 history_owners: std::collections::HashMap::new(),
-                insertion_frames: InsertionFrames::default(),
                 superseded_poses: std::collections::BTreeSet::new(),
                 insertion_frames: InsertionFrames::default(),
                 sketches: crate::design::sketches::Sketches::default(),
@@ -3063,7 +3059,6 @@ impl<'a> F3dDecodeSession<'a> {
                 scope_histories: self.scope_histories,
                 parameters: self.parameters,
                 history_owners: self.history_owners,
-                insertion_frames: self.insertion_frames,
                 superseded_poses: self.superseded_poses,
                 insertion_frames: self.insertion_frames,
                 sketches: self.sketches,
@@ -3500,7 +3495,6 @@ fn decode_scanned_document<'a>(
                 scope_histories: std::collections::HashMap::new(),
                 parameters: Vec::new(),
                 history_owners: std::collections::HashMap::new(),
-                insertion_frames: InsertionFrames::default(),
                 superseded_poses: std::collections::BTreeSet::new(),
                 insertion_frames: InsertionFrames::default(),
                 sketches: crate::design::sketches::Sketches::default(),
@@ -4810,8 +4804,6 @@ struct RetainedArtifacts {
     /// The owner that the component-ownership rule gives each history-only
     /// body-map pair, by pair id.
     history_owners: std::collections::HashMap<String, crate::design::components::HistoryPairOwner>,
-    /// The compact legacy placements whose instances the pose passes can place.
-    insertion_frames: InsertionFrames,
     /// The local occurrence carriers whose two-element component path gives no pose.
     superseded_poses: std::collections::BTreeSet<String>,
     /// The compact legacy placements whose instances the pose passes can place.
@@ -4909,7 +4901,6 @@ fn decode_result(
         scope_histories: retained.scope_histories,
         parameters: retained.parameters,
         history_owners: retained.history_owners,
-        insertion_frames: retained.insertion_frames,
         superseded_poses: retained.superseded_poses,
         insertion_frames: retained.insertion_frames,
         sketches: retained.sketches,
