@@ -105,18 +105,20 @@ pub(super) fn validate_face_operands<'a>(
             &operand.recipe_prefix_bytes,
             operand.recipe_prefix_offset(),
         );
-        if !historical_candidates_retained {
-            for reference in &mut expected_references {
-                ctx.recipe_tags.bind(reference, &operand.id);
-            }
-        }
         let recipe_design_reference = recipe
             .and_then(|recipe| recipe.record_index)
             .map(|record_index| i64::from(record_index.value))
             .filter(|value| *value >= 0);
-        let joined_faces = recipe_design_reference.map_or_else(Vec::new, |design_reference| {
+        let recipe_tags =
             ctx.recipe_tags
-                .recipe_faces(design_reference, &expected_references, &operand.id)
+                .answering(&operand.id, &expected_references, recipe_design_reference);
+        if !historical_candidates_retained {
+            for reference in &mut expected_references {
+                recipe_tags.bind_answer(reference, &operand.id);
+            }
+        }
+        let joined_faces = recipe_design_reference.map_or_else(Vec::new, |design_reference| {
+            recipe_tags.recipe_faces(design_reference, &expected_references, &operand.id)
         });
         let expected_faces = joined_faces.iter().collect::<Vec<_>>();
         let referenced_faces = expected_references
