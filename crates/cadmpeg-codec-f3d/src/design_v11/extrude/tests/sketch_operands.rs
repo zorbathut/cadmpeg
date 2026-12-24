@@ -16,6 +16,7 @@ fn show_whole(document: &mut Document, sketch: &SketchId) {
     document.records.design_parameter_scopes[0].swept_selection = Some(DesignSweptSelection {
         profile: Some(DesignSelectedProfile::Sketch(sketch.clone())),
         axis: None,
+        axis_sense: None,
         inferred: false,
     });
 }
