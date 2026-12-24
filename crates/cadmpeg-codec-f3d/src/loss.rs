@@ -363,7 +363,7 @@ pub(crate) enum F3dLossCode {
     /// An `As-built` scope stated as a rigid group, whose joint record holds no
     /// kind code of a rigid group.
     AssemblyRigidGroupAssumed,
-    /// Joint and rigid-group scopes whose owner collection names no single
+    /// Joint, constraint, and rigid-group scopes whose owner collection names no single
     /// component: their features leave the component out.
     AssemblyJointOwnerUnread,
     /// Rigid groups whose component has no path to each member: the member
@@ -450,6 +450,15 @@ pub(crate) enum F3dLossCode {
     /// Projected GeometricRelationship joint whose normal alignment sense stays
     /// unset because the flip word's Aligned vs Opposed sense is unsettled.
     AssemblyGeometricAlignmentNative,
+    /// An angular GeometricRelationship joint whose angle is assumed to be
+    /// measured from the pose with opposed directions. That pose is settled for
+    /// a zero angle between planar faces, which the decoder does not tell from
+    /// cylindrical ones.
+    AssemblyGeometricAngleSenseAssumed,
+    /// A GeometricRelationship operand whose locators store another pose than
+    /// its operation table gives before the scope. The table selects the
+    /// occurrence.
+    AssemblyGeometricOperandPoseAssumed,
     AssemblyAdditionalOwnerMotionAssumed,
     AssemblyExtendedTailAssumed,
     AssemblyExtendedTypedTailAssumed,
@@ -2093,6 +2102,8 @@ impl F3dLossCode {
             Self::AssemblyConnectorOperandsAssumed => "assembly.connector-operands-assumed",
             Self::AssemblyGeometricLinearAssumed => "assembly.geometric-linear-assumed",
             Self::AssemblyGeometricAlignmentNative => "assembly.geometric-alignment-native",
+            Self::AssemblyGeometricAngleSenseAssumed => "assembly.geometric-angle-sense-assumed",
+            Self::AssemblyGeometricOperandPoseAssumed => "assembly.geometric-operand-pose-assumed",
             Self::AssemblyMotionBindingAssumed => "assembly.motion-binding-assumed",
             Self::AssemblyAdditionalOwnerMotionAssumed => {
                 "assembly.additional-owner-motion-assumed"
@@ -3300,6 +3311,8 @@ impl F3dLossCode {
             | Self::AssemblyConnectorOperandsAssumed
             | Self::AssemblyGeometricLinearAssumed
             | Self::AssemblyGeometricAlignmentNative
+            | Self::AssemblyGeometricAngleSenseAssumed
+            | Self::AssemblyGeometricOperandPoseAssumed
             | Self::AssemblyMotionBindingAssumed
             | Self::AssemblyAdditionalOwnerMotionAssumed
             | Self::AssemblyExtendedTailAssumed
@@ -4526,6 +4539,8 @@ impl F3dLossCode {
             | Self::AssemblyConnectorOperandsAssumed
             | Self::AssemblyGeometricLinearAssumed
             | Self::AssemblyGeometricAlignmentNative
+            | Self::AssemblyGeometricAngleSenseAssumed
+            | Self::AssemblyGeometricOperandPoseAssumed
             | Self::AssemblyMotionBindingAssumed
             | Self::AssemblyAdditionalOwnerMotionAssumed
             | Self::AssemblyExtendedTailAssumed
@@ -4957,6 +4972,8 @@ mod tests {
                 "assembly.motion-binding-assumed",
                 "assembly.geometric-linear-assumed",
                 "assembly.geometric-alignment-native",
+                "assembly.geometric-angle-sense-assumed",
+                "assembly.geometric-operand-pose-assumed",
                 "assembly.additional-owner-motion-assumed",
                 "assembly.extended-tail-assumed",
                 "assembly.extended-typed-tail-assumed",
