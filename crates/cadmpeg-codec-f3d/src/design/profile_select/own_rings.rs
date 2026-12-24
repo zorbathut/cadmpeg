@@ -7,6 +7,7 @@ use super::{
     SketchCurveSelectionResolution,
 };
 use crate::design::geometry::counted_incidence::named_pieces;
+use crate::design::geometry::ProfileGeometryWork;
 use crate::design::profiles::{PlanarProfileRef, SketchProfileBoundaryUse, SketchProfileRegion};
 use crate::design::sketches::{Sketch, SketchEntity, SketchEntityUse};
 use crate::records::sketch_geometry::SketchCurveIdentity;
@@ -275,7 +276,7 @@ fn resolve(
         let mut lengthened = false;
         let mut current = Vec::with_capacity(stored.len());
         for rings in stored {
-            let changed = with_lengthened_lines(rings, resolution)?;
+            let changed = with_lengthened_lines(rings, resolution);
             lengthened |= changed.is_some();
             current.push(changed.unwrap_or_else(|| rings.clone()));
         }
@@ -304,7 +305,7 @@ fn resolve(
 fn with_lengthened_lines(
     rings: &[Ring],
     resolution: ScopedExtrudeProfileResolution<'_>,
-) -> Result<Option<Vec<Ring>>, CodecError> {
+) -> Option<Vec<Ring>> {
     let mut lengthened = false;
     let mut current = Vec::with_capacity(rings.len());
     for ring in rings {
@@ -313,12 +314,11 @@ fn with_lengthened_lines(
             resolution.entities,
             resolution.linear_tolerance,
             resolution.profile_work,
-            resolution.ctx,
-        )?;
+        );
         lengthened |= restated.is_some();
         current.push(restated.unwrap_or_else(|| ring.clone()));
     }
-    Ok(lengthened.then_some(current))
+    lengthened.then_some(current)
 }
 
 /// The area that `rings` enclose, the exterior ring first. `None` when their
@@ -360,7 +360,9 @@ fn region_of_named_pieces(
         &traced.outer,
         traced.holes.iter().map(Deref::deref),
         sketch,
-        resolution,
+        entities,
+        tolerance,
+        work,
     ) else {
         return Ok(None);
     };
@@ -412,19 +414,7 @@ fn region_of_one_face(
     {
         return Ok(None);
     }
-    let [SketchProfileRegion::Trimmed {
-        outer_boundary,
-        hole_boundaries,
-    }] = selected.regions.as_slice()
-    else {
-        return Ok(None);
-    };
-    let region = trimmed_region(
-        outer_boundary,
-        hole_boundaries.iter().map(Deref::deref),
-        sketch,
-        resolution,
-    );
+    let region = sole_region(&selected.regions, sketch, entities, tolerance, work);
     if region.is_some() && selected.assumptions.coincident {
         work.note_coincident_direction_assumed();
     }
@@ -434,30 +424,44 @@ fn region_of_one_face(
     Ok(region)
 }
 
-/// The region of an exterior loop and its hole loops. `None` for a piece whose
-/// ends lie between two cuts of the complete Sketch, which has no neutral
-/// fragment.
+/// The one region of `regions`, as [`trimmed_region`] states it.
+pub(super) fn sole_region(
+    regions: &[SketchProfileRegion],
+    sketch: &Sketch,
+    entities: &[SketchEntity],
+    tolerance: f64,
+    work: &ProfileGeometryWork,
+) -> Option<SketchProfileRegion> {
+    let [SketchProfileRegion::Trimmed {
+        outer_boundary,
+        hole_boundaries,
+    }] = regions
+    else {
+        return None;
+    };
+    let holes = hole_boundaries.iter().map(Deref::deref);
+    trimmed_region(outer_boundary, holes, sketch, entities, tolerance, work)
+}
+
+/// The region of an exterior loop and its hole loops, where a loop that one
+/// closed curve makes is one use of the whole curve. The arrangement divides
+/// such a curve at points that no curve cuts. `None` when a piece ends between
+/// two cuts of the complete Sketch: it has no neutral fragment.
 fn trimmed_region<'a>(
     outer: &[SketchProfileBoundaryUse],
     holes: impl Iterator<Item = &'a [SketchProfileBoundaryUse]>,
     sketch: &Sketch,
-    resolution: ScopedExtrudeProfileResolution<'_>,
+    entities: &[SketchEntity],
+    tolerance: f64,
+    work: &ProfileGeometryWork,
 ) -> Option<SketchProfileRegion> {
-    let outer = whole_curve_joined(outer)?;
-    let holes = holes.map(whole_curve_joined).collect::<Option<Vec<_>>>()?;
-    resolution.profile_work.trimmed_sketch_region(
-        sketch,
-        resolution.entities,
-        &outer,
-        &holes,
-        resolution.linear_tolerance,
-    )?;
+    let outer = whole_curve(outer)?;
+    let holes = holes.map(whole_curve).collect::<Option<Vec<_>>>()?;
+    work.trimmed_sketch_region(sketch, entities, &outer, &holes, tolerance)?;
     SketchProfileRegion::trimmed(outer, holes).ok()
 }
 
-/// `ring`, with one use of the whole curve when one closed curve makes the
-/// ring. The arrangement divides such a curve at points that no curve cuts.
-fn whole_curve_joined(ring: &[SketchProfileBoundaryUse]) -> Option<Vec<SketchProfileBoundaryUse>> {
+fn whole_curve(ring: &[SketchProfileBoundaryUse]) -> Option<Vec<SketchProfileBoundaryUse>> {
     let first = ring.first()?;
     if ring.len() == 1 || ring.iter().any(|use_| use_.entity != first.entity) {
         return Some(ring.to_vec());

@@ -845,6 +845,7 @@ fn restate(
         }
         let (definition, native_options) = match &entity.geometry {
             sketches::SketchGeometry::Curve(curve) => {
+                let curve = sketches::neutral_curve(curve).into_owned();
                 let definition = match scope
                     .incidence
                     .derivation(entity.native_ref.as_deref(), &anchor)
@@ -853,10 +854,10 @@ fn restate(
                         derived.note(entity.id().to_string(), &derivation);
                         EntityDefinition::Defined {
                             form: Box::new(EntityForm::Derived(Box::new(derivation))),
-                            solved: Some(curve.clone()),
+                            solved: Some(curve),
                         }
                     }
-                    None => EntityDefinition::Free(curve.clone()),
+                    None => EntityDefinition::Free(curve),
                 };
                 (
                     definition,
