@@ -137,6 +137,10 @@ pub(crate) enum F3dLossCode {
     OperationPoseDisagrees,
     /// An operation table has no unique admitted neutral placement.
     OperationPoseNative,
+    /// The path of an operation table omits outer containing occurrences of
+    /// its target, and no table states the present containing chain. The pose
+    /// is assumed to be older than the present container and stays native.
+    OperationPoseSuperseded,
     /// Payload-bearing Design dimension companions have no typed locus frame.
     DimensionCompanionUntyped,
     /// A typed-reference dimension frame stores paired flag byte `1`, and its
@@ -1946,6 +1950,7 @@ impl F3dLossCode {
             Self::OperationPoseFrameAssumed => "assembly.operation-table-frame-assumed",
             Self::OperationPoseDisagrees => "assembly.operation-table-pose-disagrees",
             Self::OperationPoseNative => "assembly.operation-table-pose-native",
+            Self::OperationPoseSuperseded => "assembly.operation-table-pose-superseded",
             Self::DimensionCompanionUntyped => "dimension.companion-untyped",
             Self::DimensionPairedFlagAssumed => "dimension.paired-flag-assumed",
             Self::DimensionCompanionRelationAssumed => "dimension.companion-relation-assumed",
@@ -3132,6 +3137,7 @@ impl F3dLossCode {
             | Self::OperationPoseVersionAssumed
             | Self::OperationPoseFrameAssumed
             | Self::OperationPoseNative
+            | Self::OperationPoseSuperseded
             | Self::BodylessDesignCarrier
             | Self::EmptyDesign
             | Self::XrefPlacementMetadataNative
@@ -3975,6 +3981,7 @@ impl F3dLossCode {
             | Self::OperationPoseFrameAssumed
             | Self::OperationPoseDisagrees
             | Self::OperationPoseNative
+            | Self::OperationPoseSuperseded
             | Self::ConfigurationMemberUnassigned
             | Self::ConfigurationProjectionNative
             | Self::ConfigurationRuleUnbound
@@ -4827,6 +4834,7 @@ mod tests {
                 "scope.sketch-owner-mismatch",
                 "assembly.operation-table-pose-disagrees",
                 "assembly.operation-table-pose-native",
+                "assembly.operation-table-pose-superseded",
                 "dimension.companion-untyped",
                 "dimension.paired-flag-assumed",
                 "dimension.companion-relation-assumed",
