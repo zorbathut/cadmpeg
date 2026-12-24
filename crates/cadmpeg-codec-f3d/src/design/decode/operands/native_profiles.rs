@@ -11,7 +11,6 @@ use super::sketch_profiles::{
 use crate::container::ContainerScan;
 use crate::design::extrusions::Extrusion;
 use crate::design::profiles::{PlanarProfileRef, ProfileRef};
-use crate::history::face_resolution::effective_faces;
 use crate::ids::native_stream;
 use crate::loss::F3dLossCode;
 use crate::records::decal::DesignRecordHeader;
@@ -380,10 +379,9 @@ fn members(
 
 /// Whether a name of the recipe of `operand` occurs on a preceding face.
 fn names_a_face(operand: &DesignFaceOperand) -> bool {
-    operand
-        .recipe_references
-        .iter()
-        .any(|reference| !effective_faces(reference).is_empty())
+    operand.recipe_references.iter().any(|reference| {
+        !reference.candidate_faces.is_empty() || !reference.alternate_selector_faces.is_empty()
+    })
 }
 
 impl Members {
