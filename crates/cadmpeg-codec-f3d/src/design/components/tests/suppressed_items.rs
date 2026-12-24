@@ -80,6 +80,7 @@ fn timeline(items: &[(u32, DesignScopeTailFlags)]) -> DesignFeatureTimeline {
                 record_index: u64::from(*record),
                 flags: *flags,
                 parameter_owner_record_indices: Vec::new(),
+                unlinked_derive: false,
             })
             .collect(),
     )
