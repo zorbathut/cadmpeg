@@ -2749,6 +2749,7 @@ fn extend_related_design_records(
             tags: geometry.persistent_subentity_tags,
         },
         &design.asm_histories,
+        timelines,
         &mut scope_history_losses,
     );
     let owner_sources = owner_sources_res?;
