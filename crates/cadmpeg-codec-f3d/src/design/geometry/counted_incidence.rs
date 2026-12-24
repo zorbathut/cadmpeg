@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Check counted member pieces against the partition of a member ring.
 
+pub(in crate::design) mod named_pieces;
+
 use super::nurbs_intersections::{
     nurbs_analytic_intersections, nurbs_nurbs_intersections, point_on_nurbs_segment,
     split_parameters_for_nodes, NurbsSpans,
