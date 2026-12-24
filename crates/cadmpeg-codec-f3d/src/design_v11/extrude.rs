@@ -3,6 +3,7 @@
 
 mod at_target;
 pub(super) mod chain;
+mod other_component;
 mod target_side;
 
 use cadmpeg_ir::design::construction::{
@@ -1164,7 +1165,8 @@ fn to_group(
         }
         return Limit::ToPlane(plane);
     }
-    let target = source.members(Some(group), TARGET);
+    let mut target = source.members(Some(group), TARGET);
+    other_component::state(group, side, &mut target, native_options, source);
     let offset = offset.and_then(|offset| {
         let turn = facing(group, source).map(|cosine| (cosine * sense.sign).signum());
         match turn.and_then(|turn| offset.length(turn)) {
