@@ -727,9 +727,10 @@ fn a_mirror_step_without_a_path_to_its_seed_charges_the_seed() {
     assert!(matches!(stated.operation, FeatureOperation::Place(_)));
 }
 
-/// An insert of a linked design takes the display name of the design and the
-/// ordinal of the placement record. Each name is charged, also the kind
-/// spelling that stands in where the design has no display name.
+/// An insert of a linked design takes the display name of the design, over the
+/// name that its root component stores, and the ordinal of the placement record.
+/// Each name is charged, also the kind spelling that stands in where the design
+/// has neither name.
 #[test]
 fn an_insert_of_a_linked_design_is_named_after_its_occurrence() {
     use crate::records::xref::{XrefPlacementSource, XrefReference};
@@ -763,7 +764,7 @@ fn an_insert_of_a_linked_design_is_named_after_its_occurrence() {
         owned_poses: Vec::new(),
         hidden_contained: Vec::new(),
     };
-    let named = |label: Option<&str>| {
+    let named = |label: Option<&str>, stored: Option<&str>| {
         let insert = scope(DesignFeatureKind::ComponentInsert);
         let mut feature = Feature {
             unstated: None,
@@ -801,6 +802,7 @@ fn an_insert_of_a_linked_design_is_named_after_its_occurrence() {
             },
         );
         definition.label = label.map(str::to_owned);
+        definition.source_name = stored.map(str::to_owned);
         let mut placed = Occurrence::new(occurrence("a"), definition.id.clone(), None);
         placed.native_ref = cadmpeg_ir::native::native_record_id(reference.id.clone());
         let records = Records {
@@ -823,8 +825,14 @@ fn an_insert_of_a_linked_design_is_named_after_its_occurrence() {
         );
         feature.name.unwrap()
     };
-    assert_eq!(named(Some("Wheel")), "Component Insert Wheel:2");
-    for unnamed in [None, Some(PATH)] {
-        assert_eq!(named(unnamed), "Component Insert1");
+    for stored in [None, Some("Old Wheel")] {
+        assert_eq!(named(Some("Wheel"), stored), "Component Insert Wheel:2");
+    }
+    for label in [None, Some(PATH)] {
+        assert_eq!(named(label, None), "Component Insert1");
+        assert_eq!(
+            named(label, Some("Old Wheel")),
+            "Component Insert Old Wheel:2"
+        );
     }
 }
