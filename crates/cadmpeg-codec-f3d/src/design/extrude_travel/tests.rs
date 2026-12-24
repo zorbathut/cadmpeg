@@ -296,10 +296,39 @@ fn a_through_all_side_keeps_its_group_of_bodies_from_the_start() {
     let bodies = group(7, 90, &[91], role);
     let absent = |start, groups: &[DesignConstructionOperandGroup]| {
         let form = prologue(DesignExtrudeExtent::OneSidedThroughAll, start);
-        LimitGroups::read(form, groups.iter()).start_absent
+        LimitGroups::read(&scope(form), form, groups.iter()).start_absent
     };
     let held = std::slice::from_ref(&bodies);
     assert!(absent(DesignExtrudeStart::FromFace, held));
     assert!(!absent(DesignExtrudeStart::FromFace, &[]));
     assert!(!absent(DesignExtrudeStart::ProfilePlane, held));
+}
+
+/// A group that does not close before the group of a side that goes through
+/// all is the start group where the profile and the bodies are read.
+#[test]
+fn a_through_all_side_does_not_stand_for_an_unclosed_start_group() {
+    use DesignConstructionOperandRole::{ExtrudeBodiesA, ExtrudeProfile, Other};
+    let form = prologue(
+        DesignExtrudeExtent::OneSidedThroughAll,
+        DesignExtrudeStart::FromFace,
+    );
+    let groups = [
+        group(7, 95, &[96], Other(DesignOperandRole::ROLE_0X5)),
+        group(7, 97, &[98], ExtrudeProfile),
+        group(7, 99, &[100], ExtrudeBodiesA),
+    ];
+    for (unclosed, absent) in [(91, false), (101, true)] {
+        let mut scope = scope(form);
+        scope
+            .try_edit(|draft| {
+                draft.reference_members =
+                    crate::records::identity::ReferenceRun::unlocated((90..=102).collect());
+                draft.layout_fixture_frame();
+            })
+            .unwrap();
+        scope.unclosed_construction_operand_groups = vec![unclosed];
+        let read = LimitGroups::read(&scope, form, groups.iter());
+        assert_eq!(read.start_absent, absent, "{unclosed}");
+    }
 }
