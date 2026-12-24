@@ -239,7 +239,7 @@ fn an_edge_that_only_a_negative_design_reference_marks_is_assumed() {
     let mut before = sheet(&[FREE[0]]);
     for tag in &mut before.persistent_subentity_tags {
         if tag.entity_kind == AsmHistoricalEntityKind::Edge {
-            tag.design_references = vec![-60];
+            tag.design_references = vec![-60].into();
         }
     }
     let references: [Names<'_>; 3] = [
@@ -258,7 +258,7 @@ fn the_tag_with_the_complete_reference_list_of_the_name_selects_the_edge() {
         let mut before = sheet_with_second_names(50);
         for tag in &mut before.persistent_subentity_tags {
             if tag.entity_ref == FREE[1] {
-                tag.design_references = list.to_vec();
+                tag.design_references = list.into();
             }
         }
         let own = [("edge", name)];
@@ -297,7 +297,7 @@ fn the_edges_that_the_clauses_name_at_the_ends_select_the_edge() {
         let mut before = sheet_with_second_names(50);
         for tag in &mut before.persistent_subentity_tags {
             if tag.entity_ref == FREE[0] {
-                tag.design_references = list.to_vec();
+                tag.design_references = list.into();
             }
         }
         before.edges.extend(NEIGHBORS);
@@ -354,7 +354,7 @@ fn an_edge_of_a_face_that_the_recipe_does_not_count_is_not_selected() {
     let mut before = sheet_with_second_names(50);
     for tag in &mut before.persistent_subentity_tags {
         if tag.entity_kind == AsmHistoricalEntityKind::Edge {
-            tag.design_references = vec![50, 70];
+            tag.design_references = vec![50, 70].into();
         }
     }
     before.faces.push(FACE);
