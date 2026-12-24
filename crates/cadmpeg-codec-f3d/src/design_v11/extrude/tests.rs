@@ -688,8 +688,7 @@ fn a_work_plane_target_and_start_are_planes() {
 }
 
 /// The stored offset runs along the outward normal of the target face, and the
-/// offset of a limit runs the way that the limit is measured. The face lies
-/// ahead of the start in the direction.
+/// offset of a limit runs the way that the limit is measured.
 #[test]
 fn the_offset_of_a_target_is_positive_the_way_its_limit_is_measured() {
     for (normal_reversed, back, expected) in [

@@ -11,13 +11,9 @@ use crate::loss::F3dLossCode;
 use crate::test_support::design_facts::{rows, scalar, wire};
 use crate::F3dCodec;
 
-/// The offset of a target that is no plane parallel to the profile plane.
-const NOT_PARALLEL: &[F3dLossCode] = &[F3dLossCode::FeatureExtrudeTargetOffsetAssumed];
-
 /// The document and its last Extrude. Of the assumptions for the offsets, the
-/// direction to a target and the through-all controls, the decode charges those
-/// in `assumed`.
-fn last_extrude(bytes: &[u8], assumed: &[F3dLossCode]) -> (Value, Value) {
+/// direction to a target and the through-all controls, the decode charges none.
+fn last_extrude(bytes: &[u8]) -> (Value, Value) {
     let result = F3dCodec
         .decode(&mut Cursor::new(bytes), &DecodeOptions::default())
         .expect("decode the corpus file");
@@ -30,9 +26,8 @@ fn last_extrude(bytes: &[u8], assumed: &[F3dLossCode]) -> (Value, Value) {
         F3dLossCode::FeatureExtrudeTargetDirectionAssumed,
         F3dLossCode::FeatureExtrudeThroughAllControlsAssumed,
     ] {
-        assert_eq!(
-            losses.iter().any(|loss| loss.code == code.kind()),
-            assumed.iter().any(|assumed| assumed.kind() == code.kind()),
+        assert!(
+            losses.iter().all(|loss| loss.code != code.kind()),
             "{losses:#?}"
         );
     }
@@ -50,22 +45,20 @@ fn last_extrude(bytes: &[u8], assumed: &[F3dLossCode]) -> (Value, Value) {
 /// neutral offset counts along the stated direction. The bottom face of the box
 /// lies ahead of the start and points against the direction. The 45 degree face
 /// lies behind the start in the whole profile and points against the direction
-/// too. It is inclined to the profile plane, and its offset is charged (DR-461).
+/// too.
 #[test]
 fn a_target_face_offset_runs_along_its_outward_normal() {
-    for (bytes, reversed, assumed) in [
+    for (bytes, reversed) in [
         (
             &include_bytes!("../../../../corpus/f3d/extrude_to_face_plus2.f3d")[..],
             false,
-            &[][..],
         ),
         (
             &include_bytes!("../../../../corpus/f3d/extrude_to_inclined_face_plus2.f3d")[..],
             true,
-            NOT_PARALLEL,
         ),
     ] {
-        let (ir, extrude) = last_extrude(bytes, assumed);
+        let (ir, extrude) = last_extrude(bytes);
         assert_eq!(
             extrude["direction"]["reversed"]["value"], reversed,
             "{extrude}"
@@ -87,10 +80,9 @@ fn a_target_face_offset_runs_along_its_outward_normal() {
 /// start, and travels against the profile normal.
 #[test]
 fn a_target_plane_offset_keeps_its_sense_against_the_travel() {
-    let (ir, extrude) = last_extrude(
-        include_bytes!("../../../../corpus/f3d/extrude_to_plane_below_plus2.f3d"),
-        &[],
-    );
+    let (ir, extrude) = last_extrude(include_bytes!(
+        "../../../../corpus/f3d/extrude_to_plane_below_plus2.f3d"
+    ));
     assert_eq!(extrude["direction"]["reversed"]["value"], true, "{extrude}");
     let end = &extrude["span"]["end"];
     assert_eq!(end["kind"], "to_plane", "{extrude}");
@@ -104,10 +96,9 @@ fn a_target_plane_offset_keeps_its_sense_against_the_travel() {
 
 #[test]
 fn an_inclined_start_face_offsets_along_its_normal() {
-    let (ir, extrude) = last_extrude(
-        include_bytes!("../../../../corpus/f3d/extrude_from_inclined_face_plus2.f3d"),
-        &[],
-    );
+    let (ir, extrude) = last_extrude(include_bytes!(
+        "../../../../corpus/f3d/extrude_from_inclined_face_plus2.f3d"
+    ));
     let origin = &extrude["origin"];
     assert_eq!(origin["kind"], "faces", "{extrude}");
     let offset = scalar(&ir, &origin["value"]["offset"]);
@@ -116,10 +107,9 @@ fn an_inclined_start_face_offsets_along_its_normal() {
 
 #[test]
 fn a_tapered_through_all_cut_keeps_its_target_option_without_an_assumption() {
-    let (_, extrude) = last_extrude(
-        include_bytes!("../../../../corpus/f3d/extrude_cut_taper_two_sided.f3d"),
-        &[],
-    );
+    let (_, extrude) = last_extrude(include_bytes!(
+        "../../../../corpus/f3d/extrude_cut_taper_two_sided.f3d"
+    ));
     let span = &extrude["span"];
     for side in ["start", "end"] {
         assert_eq!(span[side]["kind"], "through_all", "{extrude}");

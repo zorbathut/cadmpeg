@@ -1160,9 +1160,9 @@ pub(crate) enum F3dLossCode {
     /// along the Sketch: its caps decide no side, or the Sketch is not known to
     /// belong to its component (DR-4697).
     FeatureExtrudeOpposedNormalAssumed,
-    /// An Extrude reads the offset of a target plane that does not face along the
-    /// profile normal along the normal of the plane, or states the offset of a
-    /// target that is not known to lie ahead of its start.
+    /// An Extrude reads the offset of a target plane that is not known to face along
+    /// the profile normal along the normal of the plane, or states the offset of a
+    /// target face where the direction that its sign is relative to is open.
     FeatureExtrudeTargetOffsetAssumed,
     /// The places of the start and the targets of an Extrude do not settle its direction (DR-461).
     FeatureExtrudeTargetDirectionAssumed,
