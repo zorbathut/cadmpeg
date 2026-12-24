@@ -17,7 +17,9 @@ use crate::xref_compose::operation_pose::{project_protected, POSED_ARENAS};
 use crate::xref_compose::own_path::place_with_rigid_groups;
 
 /// Charges the placements `frames` of the derive source `ir` by the poses that
-/// the source states for its own occurrences. The archive places none of them,
+/// the source states for its own occurrences: `operations` holds its operation
+/// tables and `superseded` the local occurrence carriers whose two-element
+/// component path gives no pose. The archive places none of the occurrences,
 /// so `ir` keeps its occurrences and native records, and the losses of the
 /// pose passes describe no output.
 pub(crate) fn charge_insertion_frames(
@@ -26,7 +28,7 @@ pub(crate) fn charge_insertion_frames(
     frames: &InsertionFrames,
     ir: &mut CadIr,
     joints: &[ScopeJoint],
-    operations: &BTreeMap<String, OperationPose>,
+    (operations, superseded): (&BTreeMap<String, OperationPose>, &BTreeSet<String>),
     losses: &mut Vec<LossNote>,
 ) -> Result<(), CodecError> {
     if frames.is_empty() {
@@ -42,7 +44,14 @@ pub(crate) fn charge_insertion_frames(
     let mut unused = Vec::new();
     bind_standalone_joints(ctx, token, ir, &mut joints, &mut unused)?;
     let tables = project_protected(ctx, token, ir, operations, &BTreeSet::new(), &mut unused)?;
-    let posed = place_with_rigid_groups(ctx, token, ir, &mut joints, tables, &mut unused)?;
+    let posed = place_with_rigid_groups(
+        ctx,
+        token,
+        ir,
+        &mut joints,
+        (tables, superseded),
+        &mut unused,
+    )?;
     frames.charge(&ir.model, &before, &posed, losses);
     ir.model.occurrences = occurrences;
     if let Some(native) = ir.native.own_get_mut(token) {

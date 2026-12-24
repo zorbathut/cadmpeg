@@ -27,7 +27,6 @@ use crate::pose_agreement::transforms_agree;
 use crate::records::feature::scope_joint::{OperandContainer, ScopeJoint};
 use crate::records::xref::XrefReference;
 use crate::xref::{self, XrefTable};
-use crate::xref_compose::insertion_frame::InsertionFrames;
 use crate::xref_compose::own_path::OwnPlaced;
 
 /// The name that a merge message gives the member path `path`.
@@ -62,7 +61,7 @@ pub(super) fn merge_archive(
     session: &F3zSession<'_>,
     decoded: &mut std::collections::BTreeMap<String, F3zDecodedMember>,
     placement: (
-        super::session::MemberPoses,
+        super::session::OccurrencePoses,
         &mut crate::scene::Sources,
         Vec<ScopeJoint>,
         &mut super::derives::Followed,
@@ -71,7 +70,7 @@ pub(super) fn merge_archive(
     report: &mut cadmpeg_ir::codec::DecodeBody,
     fidelity: &mut cadmpeg_ir::SourceFidelity,
 ) -> Result<(usize, Stated), CodecError> {
-    let (poses, scene_sources, joints, followed) = placement;
+    let (occurrence_poses, scene_sources, joints, followed) = placement;
     let scan = &session.scan;
     let table = xref_table_from_ir(ctx, session.token, ir)?;
 
@@ -87,8 +86,7 @@ pub(super) fn merge_archive(
         stack,
         members: std::collections::BTreeMap::new(),
         failed: std::collections::BTreeSet::new(),
-        operation_poses: poses.operations,
-        insertion_frames: poses.insertion_frames,
+        occurrence_poses,
         scene_sources,
         operation_protected: std::collections::BTreeSet::new(),
         component_path_tables: Vec::new(),
@@ -233,9 +231,7 @@ struct MergeSession<'r, 'a> {
     /// Members given up, by path. A member is given up once, and its one
     /// give-up states the failure for every reference to it.
     failed: std::collections::BTreeSet<String>,
-    operation_poses: std::collections::BTreeMap<String, crate::xref::operation_pose::OperationPose>,
-    /// The compact legacy placements of the merged documents.
-    insertion_frames: InsertionFrames,
+    occurrence_poses: super::session::OccurrencePoses,
     scene_sources: &'r mut crate::scene::Sources,
     operation_protected: std::collections::BTreeSet<cadmpeg_ir::ids::OccurrenceId>,
     component_path_tables: Vec<(cadmpeg_ir::ids::OccurrenceId, XrefTable)>,
@@ -288,12 +284,16 @@ impl MergeSession<'_, '_> {
             &unplaced_members,
             &mut parent_report.losses,
         );
-        let frame_transforms = self.insertion_frames.transforms(&parent_ir.model);
+        let frame_transforms = self
+            .occurrence_poses
+            .insertion_frames
+            .transforms(&parent_ir.model);
         let posed = pose_passes::PosePasses {
             token: self.session.token,
             table,
             member_tables: &self.component_path_tables,
-            operation_poses: &self.operation_poses,
+            operation_poses: &self.occurrence_poses.operation,
+            superseded: &self.occurrence_poses.superseded,
             instance_scopes: self.instance_scopes,
             joints: &mut self.joints,
         }
@@ -303,7 +303,7 @@ impl MergeSession<'_, '_> {
             &mut self.operation_protected,
             &mut parent_report.losses,
         )?;
-        self.insertion_frames.charge(
+        self.occurrence_poses.insertion_frames.charge(
             &parent_ir.model,
             &frame_transforms,
             &posed,
@@ -413,7 +413,13 @@ impl MergeSession<'_, '_> {
                     self.decoded,
                     self.design,
                 ) {
-                    Ok((component, component_poses, component_sources, component_joints, walk)) => {
+                    Ok((
+                        component,
+                        mut component_poses,
+                        component_sources,
+                        component_joints,
+                        walk,
+                    )) => {
                         self.histories.insert(
                             format!("{occurrence}@"),
                             (reference.relative_path.as_str().to_owned(), walk),
@@ -424,17 +430,10 @@ impl MergeSession<'_, '_> {
                             })?;
                             self.scene_sources.insert(key, pair);
                         }
-                        for (key, pose) in &component_poses.operations {
-                            let key = rescope(key, &occurrence).ok_or_else(|| {
-                                CodecError::malformed("invalid F3Z operation-pose identity")
-                            })?;
-                            self.operation_poses.insert(key, pose.clone());
-                        }
-                        self.insertion_frames.append(
-                            component_poses
-                                .insertion_frames
-                                .in_member(message_label, |id| rescope(id, &occurrence))?,
-                        );
+                        component_poses.insertion_frames =
+                            std::mem::take(&mut component_poses.insertion_frames)
+                                .in_member(message_label, |id| rescope(id, &occurrence))?;
+                        self.occurrence_poses.merge(component_poses, &occurrence)?;
                         (component, component_joints)
                     }
                     Err(error @ CodecError::ResourceLimit(_)) => return Err(error),
@@ -744,30 +743,30 @@ impl MergeSession<'_, '_> {
                 .session
                 .take_member(self.ctx, path, self.decoded, self.design)
             {
-                Ok((mut component, component_poses, component_sources, component_joints, _)) => {
+                Ok((
+                    mut component,
+                    mut component_poses,
+                    component_sources,
+                    component_joints,
+                    _,
+                )) => {
                     for (key, pair) in component_sources {
                         let key = rescope(&key, &occurrence).ok_or_else(|| {
                             CodecError::malformed("invalid F3Z scene source identity")
                         })?;
                         self.scene_sources.insert(key, pair);
                     }
-                    for (key, pose) in &component_poses.operations {
-                        let key = rescope(key, &occurrence).ok_or_else(|| {
-                            CodecError::malformed("invalid F3Z operation-pose identity")
-                        })?;
-                        self.operation_poses.insert(key, pose.clone());
-                    }
                     derive_source::charge_insertion_frames(
                         self.ctx,
                         self.session.token,
-                        &component_poses
-                            .insertion_frames
+                        &std::mem::take(&mut component_poses.insertion_frames)
                             .in_member(&name, |id| Some(id.to_owned()))?,
                         &mut component.ir,
                         &component_joints,
-                        &component_poses.operations,
+                        (&component_poses.operation, &component_poses.superseded),
                         &mut parent_report.losses,
                     )?;
+                    self.occurrence_poses.merge(component_poses, &occurrence)?;
                     (component, component_joints)
                 }
                 Err(error @ CodecError::ResourceLimit(_)) => return Err(error),
