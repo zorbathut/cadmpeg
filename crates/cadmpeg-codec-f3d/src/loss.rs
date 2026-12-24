@@ -663,9 +663,6 @@ pub(crate) enum F3dLossCode {
     /// A rectangular pattern of features with the Optimized Compute option is
     /// read as the Adjust method.
     FeaturePatternOptimizedComputeAssumed,
-    /// The record that a rectangular-pattern payload names as its
-    /// U-direction record is read as the record of an inactive direction one.
-    FeatureRectangularPatternDirectionOneRecordAssumed,
     /// The auxiliary selection links of a 215- or 216-byte direction remain native.
     FeatureRectangularPatternDirectionLinksNative,
     /// Auxiliary circular-pattern axis links remain native.
@@ -2236,9 +2233,6 @@ impl F3dLossCode {
             Self::FeaturePatternOptimizedComputeAssumed => {
                 "feature.pattern-optimized-compute-assumed"
             }
-            Self::FeatureRectangularPatternDirectionOneRecordAssumed => {
-                "feature.rectangular-pattern-direction-one-record-assumed"
-            }
             Self::FeatureCircularPatternAxisLinksNative => {
                 "feature.circular-pattern-axis-links-native"
             }
@@ -3361,7 +3355,6 @@ impl F3dLossCode {
             | Self::FeatureCircularPatternControlsAssumed
             | Self::FeaturePatternPayloadSeedUnconfirmed
             | Self::FeatureRectangularPatternDistanceFormAssumed
-            | Self::FeatureRectangularPatternDirectionOneRecordAssumed
             | Self::FeatureCircularPatternAxisLinksNative
             | Self::FeatureRectangularPatternDirectionLinksNative
             | Self::FeatureRectangularPatternConstructionNative
@@ -4099,7 +4092,6 @@ impl F3dLossCode {
             | Self::FeaturePatternPayloadSeedUnconfirmed
             | Self::FeatureRectangularPatternDistanceFormAssumed
             | Self::FeaturePatternOptimizedComputeAssumed
-            | Self::FeatureRectangularPatternDirectionOneRecordAssumed
             | Self::FeatureCircularPatternAxisLinksNative
             | Self::FeatureRectangularPatternDirectionLinksNative
             | Self::FeatureRectangularPatternConstructionNative
@@ -5062,7 +5054,6 @@ mod tests {
                 "feature.pattern-payload-seed-unconfirmed",
                 "feature.rectangular-pattern-distance-form-assumed",
                 "feature.pattern-optimized-compute-assumed",
-                "feature.rectangular-pattern-direction-one-record-assumed",
                 "feature.rectangular-pattern-direction-links-native",
                 "feature.circular-pattern-axis-links-native",
                 "feature.rectangular-pattern-construction-native",
