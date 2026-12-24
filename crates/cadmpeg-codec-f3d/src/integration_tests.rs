@@ -79,6 +79,7 @@ mod fusion_reverse_normal;
 mod fusion_rib_web_curves;
 mod fusion_rigid_as_built;
 mod fusion_sheet_metal_convert;
+mod fusion_section_edges;
 mod fusion_shell_removed_faces;
 mod fusion_sketch_origins;
 mod fusion_suppressed_occurrences;

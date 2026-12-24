@@ -88,6 +88,7 @@ pub(crate) mod linked_states;
 mod loop_index;
 mod output_blob;
 mod output_chain;
+mod own_edge;
 mod recipe_index;
 mod reference_edge;
 mod reference_face;
