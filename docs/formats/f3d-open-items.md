@@ -176,14 +176,6 @@ This document uses ASD-STE100 Simplified Technical English. Record names, field 
 
 **Need.** Saves of a Coordinate System at the component origin, on an inclined face, on an edge, with picked axes, and with three and four inputs, with the API origin and axes of each. A save of a joint on a Joint Origin at the component origin, with the stored operand matrix. A save of a Joint Origin on a face of an occurrence that is moved within the plane of that face. Bind the carrier frame, occurrence space, input roles, offset signs, and axis flags of a `JointOrigin` to final geometry.
 
-### DR-817. Silhouette Split direction selection
-
-**Question.** How does the direction selector bind to the datum or topology in the state before the split?
-
-**Known.** `f3d.md` §3.1 "A version-0 `SilhouetteSplit` scope has four ordered plain local references" identifies the selector in the scope and in the point-direction carrier. The carrier stores a solved position and vector in model space. The direction selector can name an axis, plane, edge, or face.
-
-**Need.** A join from the selector record to the source feature or topology in the preceding state.
-
 ### DR-502. Compact profile holes and coincident region boundaries
 
 **Question.** Which replacement curve closes a compact profile hole after a curve edit, and which regions of a compact group form the selected material when parts of its rings run along coincident curves?
@@ -4559,11 +4551,11 @@ A compact Sketch-point termination of an Extrude is tracked in DR-480.
 
 ### DR-571. Along-vector source binding
 
-**Question.** How do an along-vector carrier's ordered input references identify a neutral direction source?
+**Question.** How do several ordered input references of an along-vector carrier, or an input in another document, identify a neutral direction source?
 
-**Known.** The carrier stores a finite three-component vector and ordered input references. The vector can be retained when the source feature or its definition is unavailable.
+**Known.** The carrier stores a finite three-component vector and ordered input references. The vector can be retained when the source feature or its definition is unavailable. `f3d.md` §3.1 "The selector of a direction" gives the binding of one input.
 
-**Need.** Independent identity joins from carrier inputs to neutral axis, plane, edge, or face selections across supported document states.
+**Need.** Saves of a Split Face along a vector whose direction has several inputs, with the selected entities in order, and one whose direction is in another document.
 
 **Conflict.** None.
 

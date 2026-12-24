@@ -21,6 +21,7 @@ use crate::test_support::real;
 use cadmpeg_core::serde_erase::json;
 use cadmpeg_ir::design::names::NativeNameValue;
 use cadmpeg_ir::design::selection::{MemberOrder, Selection};
+use cadmpeg_ir::ids::ProductDefinitionId;
 use cadmpeg_ir::scalar::PositiveReal;
 
 const BODIES: DesignOperandRole = DesignOperandRole::BODIES_A;
@@ -493,6 +494,7 @@ fn ruling(method: DesignRuledSurfaceMethod, direction: bool) -> DesignRuledSurfa
             carrier_record_index: 130,
             selector_record_index: 131,
             vector: [0.0, 2.0, 0.0].map(crate::test_support::real),
+            selection: None,
         }),
     }
 }
@@ -633,6 +635,131 @@ fn a_ruled_surface_along_a_direction_names_the_entity_that_gives_it() {
     );
     let stored = ruling(DesignRuledSurfaceMethod::Direction, false);
     assert!(ruled_surface(stored, true).lost("the direction"));
+}
+
+/// The target of the direction pick of a ruled surface along `vector` whose
+/// selector stores the persistent identity `identity`, and the stated sense.
+/// The origin has its axes at the identities 40 to 42 and its planes at 43 to
+/// 45. The Work Plane of identity 899 has the normal Z, and the Work Axis of
+/// identity 949 has the direction Z.
+fn direction_target(identity: u64, vector: [f64; 3]) -> (PickTarget, Option<bool>) {
+    owned_direction_target(identity, vector, None)
+}
+
+/// [`direction_target`] in a design with two components, where `owners` are
+/// the owner of the ruled surface and that of the Work Plane and Work Axis.
+fn owned_direction_target(
+    identity: u64,
+    vector: [f64; 3],
+    owners: Option<[&str; 2]>,
+) -> (PickTarget, Option<bool>) {
+    use crate::bytes::reference_fields::ReadField;
+    use crate::design_v11::body::tests::{scope_at, work_plane};
+    use crate::records::feature::owner::DesignScopeOwner;
+    use crate::records::feature::work_axes::{DesignWorkAxisCandidate, DesignWorkAxisConstruction};
+    use crate::test_support::origin_types::{
+        axis_row, component_row, origin_design_types, plane_row,
+    };
+    let mut stored = ruling(DesignRuledSurfaceMethod::Direction, true);
+    let direction = stored.direction.as_mut().unwrap();
+    direction.vector = vector.map(real);
+    direction.selection = Some(DesignWorkPlaneInputSelection {
+        record_index: 131,
+        primary_identity: identity,
+        primary_identity_offset: 0,
+    });
+    let axis = DesignScopePayload::WorkAxis(Some(DesignWorkAxisConstruction {
+        candidates: vec![DesignWorkAxisCandidate {
+            displacement: [0.0, 0.0, 3.0].map(|value| ReadField::Value(real(value))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
+    let mut document = Document::new([
+        scope(DesignScopePayload::SurfaceRuled(stored)),
+        work_plane(900),
+        scope_at(axis, 950),
+    ]);
+    let meta_stream = "f3d:Design/MetaStream.dat";
+    document.records.design_types = origin_design_types(meta_stream, 40);
+    let mut components = vec![1];
+    if let Some([ruled, datum]) = owners {
+        for (scope, owner) in document
+            .records
+            .design_parameter_scopes
+            .iter_mut()
+            .zip([ruled, datum, datum])
+        {
+            scope.product_owner = Some(DesignScopeOwner::Component(
+                ProductDefinitionId::mint(format!("f3d:model:component#{owner}")).unwrap(),
+            ));
+        }
+        document
+            .records
+            .design_types
+            .extend(origin_design_types(meta_stream, 70));
+        components.push(60);
+    }
+    document.records.design_types.extend([
+        component_row(meta_stream, components),
+        plane_row(meta_stream, 899),
+        axis_row(meta_stream, 949),
+    ]);
+    let stated = document.stated();
+    let (LineMode::Direction { direction, .. }, _) = line(&stated) else {
+        panic!("expected a direction")
+    };
+    let [input] = direction.inputs.as_slice() else {
+        panic!("expected one input")
+    };
+    let [pick] = picks(reference(input)) else {
+        panic!("expected one pick")
+    };
+    (pick.target.clone(), input.reversed)
+}
+
+#[test]
+fn a_direction_selector_names_an_origin_entity_that_agrees_with_the_vector() {
+    use cadmpeg_ir::design::selection::PrincipalEntity;
+    let principal = |entity| PickTarget::Principal {
+        entity,
+        container: None,
+    };
+    for (y, reversed) in [(2.0, None), (-2.0, Some(true))] {
+        let target = |identity| direction_target(identity, [0.0, y, 0.0]);
+        assert_eq!(target(41), (principal(PrincipalEntity::YAxis), reversed));
+        assert_eq!(target(44), (principal(PrincipalEntity::XzPlane), reversed));
+        for across in [40, 43] {
+            assert_eq!(target(across), (PickTarget::Native { within: None }, None));
+        }
+    }
+}
+
+#[test]
+fn a_direction_selector_names_a_construction_plane_or_axis_that_agrees_with_the_vector() {
+    use crate::design_v11::body::tests::scope_at;
+    for (identity, kind) in [
+        (899, DesignFeatureKind::WorkPlane),
+        (949, DesignFeatureKind::WorkAxis),
+    ] {
+        let record = u32::try_from(identity).unwrap() + 1;
+        let datum = PickTarget::Datum {
+            feature: crate::record_ids::neutral_feature_id(&scope_at(kind, record)),
+            part: None,
+        };
+        let target = |vector| direction_target(identity, vector);
+        assert_eq!(target([0.0, 0.0, 1.0]), (datum.clone(), None));
+        assert_eq!(target([0.0, 0.0, -1.0]), (datum.clone(), Some(true)));
+        let native = (PickTarget::Native { within: None }, None);
+        assert_eq!(target([0.0, 1.0, 0.0]), native);
+
+        // The frame of the vector is that of the component of the feature.
+        for (z, reversed) in [(1.0, None), (-1.0, Some(true))] {
+            let owned = |owners| owned_direction_target(identity, [0.0, 0.0, z], Some(owners));
+            assert_eq!(owned(["a", "a"]), (datum.clone(), reversed));
+            assert_eq!(owned(["a", "b"]), native);
+        }
+    }
 }
 
 #[test]
@@ -839,6 +966,7 @@ fn outlined(mode_word: u32, body_ordinal: u32) -> Stated {
                 position: [FiniteReal::ZERO; 3],
                 direction: [0.0, 0.0, 2.0].map(real),
                 reference_type: 7,
+                selection: None,
             }),
         });
     }
