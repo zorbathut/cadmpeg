@@ -1070,6 +1070,18 @@ sha256 = "bfc9802da2ca635f2eb4917f08af39542038d36225f41dcf0c6a1877236ff653"
 notes = "CC0 Fusion API save. An imported 20 mm mesh cube merged with a tessellated 20 x 20 x 30 mm box by a Mesh Combine, then a Mesh Separate by shells, giving two mesh bodies."
 
 [[file]]
+filename = "f3d/mirror_component_origin_plane.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "ZorbaTHut"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "2706.1.17"
+acquisition_date = "2026-12-21"
+license = "CC0-1.0"
+sha256 = "42b12c21546c3d9411cb470087291c1ce44c2003e8b97c7d4efc6b4cbf21e33d"
+notes = "CC0 Fusion API save. Components A and B in the root, B placed at x = 50 mm. A component mirror of B across the YZ origin plane creates B(Mirror)."
+
+[[file]]
 filename = "f3d/mirror_component_with_removed_child.f3d"
 format = "f3d"
 dialect = "f3d:manifest-3-2-0-0"

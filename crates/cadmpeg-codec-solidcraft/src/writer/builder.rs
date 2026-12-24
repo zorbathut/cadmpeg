@@ -35,7 +35,7 @@ use cadmpeg_ir::design::parameter::{ParameterDefinition, ParameterOwner, Paramet
 use cadmpeg_ir::design::refs::{Member, Position};
 use cadmpeg_ir::design::selection::{Anchor, MemberOrder, PickTarget, Picks, Selection};
 use cadmpeg_ir::document::CadIr;
-use cadmpeg_ir::ids::{BodyId, ProductDefinitionId};
+use cadmpeg_ir::ids::{BodyId, OccurrenceId, ProductDefinitionId};
 use cadmpeg_ir::report::export::{
     CensusBasis, EntityCensus, FeatureLowering, FreezeBoundary, LoweringOutcome, LoweringReport,
 };
@@ -409,6 +409,26 @@ fn is_omitted_timeline_marker(
                 && place.native_options.is_empty()
                 && assembly.occurrences.contains_key(&place.occurrence)
         }
+        FeatureOperation::MirrorComponents(mirror) => {
+            let placed_right_handed = |id: &OccurrenceId| {
+                let mut occurrences = ir.model.occurrences.iter();
+                occurrences
+                    .find(|occurrence| &occurrence.id == id)
+                    .and_then(|occurrence| occurrence.transform?.orientation())
+                    .is_some_and(|sign| sign > 0.0)
+            };
+            return Ok(mirror.native_options.is_empty()
+                && !mirror.results.is_empty()
+                && mirror.results.iter().all(|result| {
+                    assembly.occurrences.contains_key(&result.occurrence)
+                        && placed_right_handed(&result.occurrence)
+                })
+                && !item.suppressed
+                && !item.rolled_back
+                && item.feature.placement.is_none()
+                && item.feature.driven_by.is_none()
+                && item.feature.definition.assembly.is_none());
+        }
         FeatureOperation::Native {
             marker: Some(marker),
             native_options,
@@ -653,6 +673,10 @@ fn omit_marker(
         FeatureOperation::Spreadsheet(sheet) => SolidcraftLossCode::WriterSpreadsheetLayoutOmitted
             .note(format!(
                 "The writer keeps the cells of spreadsheet {sheet} as parameters and omits the layout of feature {id}."
+            )),
+        FeatureOperation::MirrorComponents(_) => SolidcraftLossCode::WriterAssemblyMarkerOmitted
+            .note(format!(
+                "The assembly records replace feature {id} (MirrorComponents). They state the placement of each copy and omit the mirrored components and the plane."
             )),
         FeatureOperation::Native { kind, marker: Some(marker), .. } => match marker {
             TimelineMarker::ReferenceImage => SolidcraftLossCode::WriterPresentationFeatureOmitted.note(format!(
@@ -1671,6 +1695,7 @@ fn independent_histories<'a>(
                     }
                     FeatureOperation::Spreadsheet(_)
                     | FeatureOperation::Place(_)
+                    | FeatureOperation::MirrorComponents(_)
                     | FeatureOperation::Native {
                         marker: Some(_), ..
                     } => {}
