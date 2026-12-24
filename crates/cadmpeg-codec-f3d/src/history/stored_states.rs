@@ -36,8 +36,9 @@ use cadmpeg_asm::brep::AsmBrep;
 use crate::brep::Brep;
 use crate::geometry_admission::{self, Note};
 use crate::history_records::fast_map::{FastMap, FastSet};
-use crate::history_records::tail::same_content;
+use crate::history_records::tail::{payload, same_content};
 use cadmpeg_asm::history::{DeltaStateView, EntityChange, EntityVersionWalker, SlotVersions};
+use cadmpeg_asm::sab::Record;
 
 pub(crate) mod patch;
 mod table;
@@ -210,6 +211,54 @@ pub(crate) fn same_geometry_since(
     blob: &Blob<'_>,
     state: i64,
 ) -> Result<bool, CodecError> {
+    let attribute = super::binding::transition_geometry::attribute;
+    compared_since(ctx, blob, state, false, |before, after| {
+        match (before.1, after.1) {
+            (Some(before), Some(after)) if same_content(before, after) => true,
+            (left, right) => {
+                left.is_some() == before.0.is_some()
+                    && right.is_some() == after.0.is_some()
+                    && left.is_none_or(attribute)
+                    && right.is_none_or(attribute)
+            }
+        }
+    })
+}
+
+/// Whether each state of the history of `blob` after its state `state` holds
+/// the records of that state: each entity slot that a later state changes
+/// holds a record of the same name and the same fields in all of them, the
+/// pointer to the attribute chain and the attribute records included. `false`
+/// also where [`compared_since`] compares nothing.
+pub(crate) fn same_records_since(
+    ctx: &DecodeContext<'_>,
+    blob: &Blob<'_>,
+    state: i64,
+) -> Result<bool, CodecError> {
+    compared_since(ctx, blob, state, true, |before, after| {
+        matches!(
+            (before.1, after.1),
+            (Some(before), Some(after))
+                if before.name == after.name && payload(before) == payload(after)
+        )
+    })
+}
+
+/// The revision of a slot at one state, if any, and its archived record.
+type Held<'r> = (Option<i64>, Option<&'r Record>);
+
+/// Whether `same` holds for each entity slot that a state after `state`
+/// changes, between the state `state` and the head, and with `each` also
+/// between each state after `state` and the head. `false` where the history or
+/// its record archive does not decode, where it stores no state `state`, or
+/// where one of the later states changes a slot twice.
+fn compared_since(
+    ctx: &DecodeContext<'_>,
+    blob: &Blob<'_>,
+    state: i64,
+    each: bool,
+    same: impl Fn(Held<'_>, Held<'_>) -> bool,
+) -> Result<bool, CodecError> {
     let unbound = task(ctx, "the history and its record archive", |ctx| {
         Ok(super::decode_unbound(
             ctx,
@@ -233,20 +282,16 @@ pub(crate) fn same_geometry_since(
     let mut head = FastMap::<i64, Option<i64>>::default();
     while let Some(index) = walker.next_step() {
         let versions = walker.versions();
-        if states[index].state_id == state {
-            let record = |revision: Option<i64>| revision.and_then(|found| archive.get(found));
-            return Ok(head.iter().all(|(slot, head)| {
-                let (before, after) = (versions.get(*slot), *head);
-                match (record(before), record(after)) {
-                    (Some(before), Some(after)) if same_content(before, after) => true,
-                    (left, right) => {
-                        left.is_some() == before.is_some()
-                            && right.is_some() == after.is_some()
-                            && left.is_none_or(super::binding::transition_geometry::attribute)
-                            && right.is_none_or(super::binding::transition_geometry::attribute)
-                    }
-                }
-            }));
+        let reached = states[index].state_id == state;
+        if reached || each {
+            let held =
+                |revision: Option<i64>| (revision, revision.and_then(|found| archive.get(found)));
+            let equal = head
+                .iter()
+                .all(|(slot, head)| same(held(versions.get(*slot)), held(*head)));
+            if reached || !equal {
+                return Ok(equal);
+            }
         }
         let mut changed = FastSet::default();
         for change in &states[index].changes {
@@ -450,8 +495,13 @@ pub(crate) trait Sink {
     fn must_save_revisions(&self, _want: &Want) -> bool {
         true
     }
+    /// The state whose records the next step of the sink leaves, where that
+    /// is a stored state.
+    fn stands_at(&self) -> Option<i64> {
+        None
+    }
     /// Takes the wanted state `want` together with the exact slot-revision
-    /// delta from the previous wanted state.
+    /// delta from the state [`Self::stands_at`].
     fn state_with_delta(
         &mut self,
         want: &Want,
@@ -500,6 +550,8 @@ pub(crate) trait Sink {
         None
     }
     /// Commits a pre-computed compact step produced by [`Self::step_compactor`].
+    /// The step into `want` must be the sink's next one: the sink takes any
+    /// other `want` as a state that is not read.
     fn commit_compact_step(&mut self, _want: &Want, _step: CompactStep) {}
 }
 
@@ -685,7 +737,9 @@ impl StateReader {
         }
         let mut revisions = FastSet::default();
         let mut before_revs: FastMap<i64, Option<i64>> = FastMap::default();
-        let mut have_revs_anchor = false;
+        // The state that `before_revs` holds revisions of.
+        let mut anchor = None::<i64>;
+        let mut walked = None::<i64>;
         let mut head = None::<Result<(i64, Head), String>>;
         let mut stopped = None::<String>;
         let mut failure = None::<CodecError>;
@@ -698,7 +752,7 @@ impl StateReader {
             &archived_ids,
         );
         loop {
-            if have_revs_anchor {
+            if anchor.is_some() {
                 if let Some(later) = undone {
                     let prev_versions = walker.versions();
                     for change in &states[later].changes {
@@ -724,9 +778,10 @@ impl StateReader {
             }
             let state_id = states[index].state_id;
             let state_wants: Vec<&Want> = wants_at(wanted, state_id).collect();
+            let hands_over = head.is_none() || !state_wants.is_empty();
             let single_delta_want = if head.is_some()
                 && stopped.is_none()
-                && have_revs_anchor
+                && anchor.is_some()
                 && !revisions.contains(&state_id)
                 && state_want_counts.get(&state_id).copied().unwrap_or(0) == 1
                 && state_wants.len() == 1
@@ -748,7 +803,7 @@ impl StateReader {
                     sink.revisions(state_id, Revisions::from_slot_versions(versions));
                 }
                 let mut changed = Slots::default();
-                for (slot, before_rev) in before_revs.drain() {
+                for (&slot, &before_rev) in &before_revs {
                     if let Some(after_rev) = versions.get(slot) {
                         if Some(after_rev) != before_rev {
                             changed.insert(slot);
@@ -762,8 +817,6 @@ impl StateReader {
             {
                 revisions.insert(state_id);
                 sink.revisions(state_id, Revisions::from_slot_versions(versions));
-                before_revs.clear();
-                have_revs_anchor = true;
             }
             if head.is_none() {
                 match task(ctx, "its head", |ctx| {
@@ -836,11 +889,14 @@ impl StateReader {
                             (Ok(_), _) => {}
                         }
                         if let Some(changed) = delta_changed.take() {
-                            if let (Ok(rec), Some(patch)) =
-                                (&mut records, decoder.patch.borrow().as_ref())
-                            {
-                                if let Some(dirty) = rec.dirty.as_mut() {
-                                    patch.extend_revised(&changed, dirty);
+                            // The candidates compare with the state walked before.
+                            if walked == anchor {
+                                if let (Ok(rec), Some(patch)) =
+                                    (&mut records, decoder.patch.borrow().as_ref())
+                                {
+                                    if let Some(dirty) = rec.dirty.as_mut() {
+                                        patch.extend_revised(&changed, dirty);
+                                    }
                                 }
                             }
                             sink.state_with_delta(want, records, &changed, versions, active_count);
@@ -852,6 +908,17 @@ impl StateReader {
                         failure = Some(error);
                         break;
                     }
+                }
+            }
+            if hands_over {
+                walked = Some(state_id);
+                let stands_at = sink.stands_at();
+                if stands_at == walked {
+                    before_revs.clear();
+                    anchor = walked;
+                } else if stands_at != anchor {
+                    before_revs.clear();
+                    anchor = None;
                 }
             }
         }
@@ -1196,8 +1263,9 @@ impl StateReader {
                            drop_last_records: bool,
                            kept: &std::sync::atomic::AtomicUsize|
          -> Option<SegmentOutput> {
-            // The states that the segments of a wave hold until their commit
-            // fit together in what the decode has left.
+            // The states that the sink keeps and those that the segments of a
+            // wave hold until their commit fit together in what the decode has
+            // left.
             let holds = |state: &StateRecords| {
                 let count = state.records.entity_count();
                 let before = kept.fetch_add(count, std::sync::atomic::Ordering::Relaxed);
@@ -1548,7 +1616,7 @@ impl StateReader {
                     (s, seg, drop_last)
                 })
                 .collect();
-            let kept = std::sync::atomic::AtomicUsize::new(0);
+            let kept = std::sync::atomic::AtomicUsize::new(sink.kept());
             let forks = ctx.fork_each(wave_width, &seg_tasks, |local, &(_, seg, drop_last)| {
                 run_segment(local, seg, compactor.as_deref(), drop_last, &kept)
             });
