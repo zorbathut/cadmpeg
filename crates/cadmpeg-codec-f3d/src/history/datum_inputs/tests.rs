@@ -48,6 +48,7 @@ fn tag(token: &str, face: i64) -> AsmHistoricalPersistentSubentityTag {
         selector: 1,
         token: token.to_owned(),
         token_integer: 0,
+        discriminator: 0,
         design_references: vec![301],
         ordinal: 0,
     }
