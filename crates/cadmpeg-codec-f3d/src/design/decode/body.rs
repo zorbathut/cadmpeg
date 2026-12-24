@@ -338,12 +338,10 @@ pub(super) fn decode_stream(
             if !framed_name {
                 continue;
             }
-            let parsed_design_id = prefix_design_id(bytes, offset)
-                .or_else(|| {
-                    (kind == ConstructionRecipeKind::Body)
-                        .then(|| body_recipe_table::last_entry(bytes, previous_end, offset))
-                        .flatten()
-                })
+            let parsed_design_id = (kind == ConstructionRecipeKind::Body)
+                .then(|| body_recipe_table::last_entry(bytes, previous_end, offset))
+                .flatten()
+                .or_else(|| prefix_design_id(bytes, offset))
                 .or_else(|| ascii_id_at(bytes, offset + name.len() + 8));
             previous_end = offset + name.len();
             let design = parsed_design_id

@@ -69,11 +69,12 @@ fn design(bytes: &[u8], recipe: &ConstructionRecipe) -> (String, u32) {
 #[test]
 fn a_recipe_with_a_further_item_names_the_body_of_its_last_entry() {
     let entries: &[Entry<'_>] = &[("1001", 1, &[]), ("1002", 2, &[]), ("1003", 3, &[])];
-    let items: [&[Entry<'_>]; 4] = [
+    let items: [&[Entry<'_>]; 5] = [
         &[("", 0, &[9000])],
         &[("", 0, &[9001, 9002, 9003, 9004, 9005, 9006])],
         &[("", 0, &[9007]), ("", 0, &[9008])],
         &[("1001", 1, &[]), ("1002", 2, &[]), ("1003", 3, &[])],
+        &[("1004", 4, &[])],
     ];
     for item in items {
         let bytes = recipe(entries, &[item]);
