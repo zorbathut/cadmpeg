@@ -856,9 +856,6 @@ fn only_a_pair_or_a_member_of_the_current_model_leaves_the_body_set_open() {
         (vec![past, current], vec![], true),
         (vec![], vec![unpaired], true),
     ] {
-        assert_eq!(
-            super::super::declares_current_body(&bindings, &members),
-            open
-        );
+        assert_eq!(super::super::names_current_body(&bindings, &members), open);
     }
 }
