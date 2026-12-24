@@ -102,6 +102,9 @@ pub(crate) enum F3dLossCode {
     SceneOverrideAmbiguous,
     /// A displayed path has no neutral occurrence.
     SceneOverrideUnbound,
+    /// A displayed path continues inside an external document that the decode
+    /// did not read.
+    SceneOverrideDocumentUnread,
     /// A direct operation-table pose is applied uniformly to its definition.
     OperationPoseApplied,
     /// A version-two or version-three operation table of an unsettled form is applied with the pose semantics of version one.
@@ -883,6 +886,9 @@ pub(crate) enum F3dLossCode {
     /// Derived sketch entities whose source is the native selection record
     /// that follows their derivation record.
     DesignSketchDerivationSourceNative,
+    /// A sketch derivation whose selection record does not name one model
+    /// entity states the entity that projects to its solved results.
+    DesignSketchDerivationSourceAssumed,
     /// Derived sketch entities whose source is the match of a recipe in a
     /// history that the selection record does not settle.
     DesignSketchDerivationHistoryAssumed,
@@ -1902,6 +1908,7 @@ impl F3dLossCode {
             Self::EdgeTangentDatumAssumed => "feature.edge-flange-tangent-datum-assumed",
             Self::SceneOverrideAmbiguous => "scene.override-ambiguous",
             Self::SceneOverrideUnbound => "scene.override-unbound",
+            Self::SceneOverrideDocumentUnread => "scene.override-document-unread",
             Self::ScopeOwnerUnresolved => "scope.owner-unresolved",
             Self::ScopeOwnerPositionAssumed => "scope.owner-position-assumed",
             Self::ScopeOwnerKindAssumed => "scope.owner-kind-assumed",
@@ -2345,6 +2352,7 @@ impl F3dLossCode {
             Self::SketchSpatialConstructionAssumed => "sketch.spatial-construction-assumed",
             Self::DesignSketchEntityNative => "design.sketch-entity-native",
             Self::DesignSketchDerivationSourceNative => "design.sketch-derivation-source-native",
+            Self::DesignSketchDerivationSourceAssumed => "design.sketch-derivation-source-assumed",
             Self::DesignSketchDerivationHistoryAssumed => {
                 "design.sketch-derivation-history-assumed"
             }
@@ -3053,7 +3061,9 @@ impl F3dLossCode {
             Self::SettingsLengthUnitCustomAssumed => Severity::Warning,
             Self::SettingsLengthUnitRecordZeroAssumed => Severity::Warning,
             Self::SettingsLengthUnitPrefixAssumed => Severity::Warning,
-            Self::SceneOverrideAmbiguous | Self::SceneOverrideUnbound => Severity::Info,
+            Self::SceneOverrideAmbiguous
+            | Self::SceneOverrideUnbound
+            | Self::SceneOverrideDocumentUnread => Severity::Info,
             Self::ScopeOutputOwnerMismatch | Self::ScopeSketchOwnerMismatch => Severity::Warning,
             Self::WriterAppearancePropertiesOmitted => Severity::Warning,
             Self::WriterProceduralReduced => Severity::Warning,
@@ -3785,6 +3795,7 @@ impl F3dLossCode {
             | Self::SketchSpatialConstructionAssumed
             | Self::DesignSketchEntityNative
             | Self::DesignSketchDerivationSourceNative
+            | Self::DesignSketchDerivationSourceAssumed
             | Self::DesignSketchDerivationHistoryAssumed
             | Self::DesignSketchDerivationModeNative
             | Self::SketchDerivationUndecoded
@@ -3862,6 +3873,7 @@ impl F3dLossCode {
             Self::SceneOverrideAmbiguous | Self::SceneOverrideUnbound => {
                 LossTaxonomy::FeatureHistoryRetained
             }
+            Self::SceneOverrideDocumentUnread => LossTaxonomy::AssemblyComponentsExternal,
             Self::ScopeOutputOwnerMismatch
             | Self::ScopeOutputOwnerUnresolved
             | Self::ScopeSketchOwnerMismatch => LossTaxonomy::FeatureHistoryRetained,
@@ -4582,6 +4594,7 @@ impl F3dLossCode {
             | Self::SketchSpatialConstructionAssumed
             | Self::DesignSketchEntityNative
             | Self::DesignSketchDerivationSourceNative
+            | Self::DesignSketchDerivationSourceAssumed
             | Self::DesignSketchDerivationHistoryAssumed
             | Self::DesignSketchDerivationModeNative
             | Self::SketchDerivationUndecoded
@@ -4761,6 +4774,7 @@ mod tests {
                 "feature.convert-rule-assumed",
                 "scene.override-ambiguous",
                 "scene.override-unbound",
+                "scene.override-document-unread",
                 "assembly.operation-table-pose",
                 "assembly.operation-table-version-assumed",
                 "assembly.operation-table-frame-assumed",
@@ -5100,6 +5114,7 @@ mod tests {
                 "design.sketch-relation-native",
                 "design.sketch-entity-native",
                 "design.sketch-derivation-source-native",
+                "design.sketch-derivation-source-assumed",
                 "design.sketch-derivation-history-assumed",
                 "design.sketch-derivation-mode-native",
                 "sketch.derivation-undecoded",

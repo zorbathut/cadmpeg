@@ -30,6 +30,8 @@ pub(crate) enum FreecadLossCode {
     TemplateNotTransferred,
     /// A synthesized document omits a record or a record field.
     WriterRecordOmitted,
+    /// The written document holds the evaluated bodies and no design history.
+    WriterHistoryOmitted,
     /// A closed conic edge has no stated parameter interval.
     WriterIntervalAssumed,
     /// A sketch with unread support uses the origin XY plane.
@@ -230,6 +232,12 @@ pub(crate) enum FreecadLossCode {
     /// A sketch relation states a curve for a point whose position the curve
     /// does not store.
     DesignSketchLocusUnplaced,
+    /// A text that a step takes as its profile is a sketch of the curves of
+    /// its stored outline. The text and its font are not editable.
+    DesignTextOutlineAsCurves,
+    /// The stored outline of a text that a step takes as its profile does not
+    /// make a sketch; the text keeps its native kind.
+    DesignTextOutlineUnstated,
     /// A manufacturing operand is stored and no process field states it.
     ProcessOperandNotTransferred,
 }
@@ -242,6 +250,7 @@ impl FreecadLossCode {
         match self {
             Self::DrawingViewAxisNotTransferred => "drawing.view-axis-not-transferred",
             Self::WriterRecordOmitted => "writer.record-omitted",
+            Self::WriterHistoryOmitted => "writer.history-omitted",
             Self::WriterIntervalAssumed => "writer.interval-assumed",
             Self::WriterPlaneAssumed => "writer.plane-assumed",
             Self::TemplateNotTransferred => "drawing.template-not-transferred",
@@ -338,6 +347,8 @@ impl FreecadLossCode {
             Self::DesignSketchEntityNative => "design.sketch-entity-native",
             Self::DesignSketchRelationNative => "design.sketch-relation-native",
             Self::DesignSketchLocusUnplaced => "design.sketch-locus-unplaced",
+            Self::DesignTextOutlineAsCurves => "design.text-outline-as-curves",
+            Self::DesignTextOutlineUnstated => "design.text-outline-unstated",
             Self::ProcessOperandNotTransferred => "process.operand-not-transferred",
         }
     }
@@ -362,6 +373,7 @@ impl FreecadLossCode {
             | Self::FeatureSheetMetalNotTransferred
             | Self::TopologyLocationIdentityBounded => Severity::Blocking,
             Self::WriterRecordOmitted
+            | Self::WriterHistoryOmitted
             | Self::WriterIntervalAssumed
             | Self::WriterPlaneAssumed
             | Self::DrawingViewAxisNotTransferred
@@ -432,6 +444,8 @@ impl FreecadLossCode {
             | Self::DesignSketchEntityNative
             | Self::DesignSketchRelationNative
             | Self::DesignSketchLocusUnplaced
+            | Self::DesignTextOutlineAsCurves
+            | Self::DesignTextOutlineUnstated
             | Self::ProcessOperandNotTransferred => Severity::Warning,
         }
     }
@@ -442,6 +456,7 @@ impl FreecadLossCode {
                 LossTaxonomy::GeometryNotTransferred
             }
             Self::WriterPlaneAssumed => LossTaxonomy::CarrierAxisInferred,
+            Self::WriterHistoryOmitted => LossTaxonomy::ParametricRecordOmitted,
             Self::WriterRecordOmitted | Self::WriterIntervalAssumed => LossTaxonomy::RecordNotTyped,
             Self::DrawingViewAxisNotTransferred
             | Self::TemplateNotTransferred
@@ -520,7 +535,9 @@ impl FreecadLossCode {
             | Self::DesignSketchOffsetUnbound
             | Self::DesignSketchEntityNative
             | Self::DesignSketchRelationNative
-            | Self::DesignSketchLocusUnplaced => LossTaxonomy::FeatureHistoryRetained,
+            | Self::DesignSketchLocusUnplaced
+            | Self::DesignTextOutlineAsCurves
+            | Self::DesignTextOutlineUnstated => LossTaxonomy::FeatureHistoryRetained,
             Self::ProcessOperandNotTransferred => LossTaxonomy::RecordNotTyped,
             Self::AssemblyPlacementAliasNoncanonical => LossTaxonomy::NoncanonicalSourceSyntax,
             Self::SourceDialectUnverified => LossTaxonomy::SourceDialectUnverified,
@@ -574,6 +591,7 @@ mod tests {
             [
                 "drawing.template-not-transferred",
                 "writer.record-omitted",
+                "writer.history-omitted",
                 "writer.interval-assumed",
                 "writer.plane-assumed",
                 "drawing.view-axis-not-transferred",
@@ -658,6 +676,8 @@ mod tests {
                 "design.sketch-entity-native",
                 "design.sketch-relation-native",
                 "design.sketch-locus-unplaced",
+                "design.text-outline-as-curves",
+                "design.text-outline-unstated",
                 "process.operand-not-transferred",
             ]
         );

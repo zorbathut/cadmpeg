@@ -43,6 +43,10 @@ names whose normalized form aliases another entry are invalid. Encryption and un
 size, entry count, nesting depth, and expansion ratio are bounded before allocation or
 decompression.
 
+A ZIP tool can add an entry for a folder: its name ends in one `/`, the path before that `/` obeys
+the rules above, and its uncompressed size is zero. Such an entry holds no payload. A name that ends
+in `/` with content is invalid.
+
 `Document.xml` is the authoritative application object and property graph. `GuiDocument.xml` is a
 presentation graph. Both XML roots use the canonical `SchemaVersion` spelling; the lowercase
 `schemaVersion` alias is invalid. Other entries acquire meaning only from typed references in
@@ -1378,6 +1382,43 @@ A base wall or a fold of the sheet metal add-on (§8, "Sheet metal base walls an
 properties are read has a sheet metal operation, or `feature.sheet-metal-not-transferred` in place of
 `feature.native-kind-retained`.
 A sheet-metal wall is the exception: §8 gives its neutral operation.
+
+A Draft text outline is a `Part::Part2DObjectPython` object whose `Proxy` property is an
+`App::PropertyPythonObject` with `module` `draftobjects.shapestring` and `class` `ShapeString`.
+The object stores the text in `String`, `FontFile`, `Size`, and `Tracking`, and the filled faces
+of the outline in `Shape`. The faces are in the XY plane of the object `Placement`, which is also
+the root location of the shape. A face can have its own location under the root location; the
+decoder applies it to the surface and the curves of the face.
+
+CADIR decision: a text that a PartDesign extrusion or revolution takes whole as its `Profile`,
+and that precedes that feature in the same Body, is a `Sketch` feature. The sketch frame is the
+`Placement` of the text. The sketch states each edge of the stored faces as a line or a B-spline,
+each face loop as an entry of `loops`, and each face as one `SketchLoopRegion` with its holes. The
+regions are the profile of the feature. The names `H_Axis`, `V_Axis`, and `N_Axis` in a link to
+the text select the X, Y, and Z axes of the sketch frame. The decoder does not read the font file.
+The stored scalars of the text, such as `String`, `FontFile`, `Size`, and `Tracking`, and the Proxy
+`class` and `module` are native options `fcstd:<name>` of the sketch, as they are of a native
+operation; `Size` names its design parameter. A value that an option cannot hold emits
+`feature.native-value-omitted` with its name. A `MapMode` with no support is the source setting
+`fcstd:MapMode` of the sketch, as for any other sketch, and not also a native option.
+`design.text-outline-as-curves` reports that the text is not editable as text.
+
+The stored shape makes a sketch when these conditions are true:
+
+- The shape contains only filled faces, and each face is planar.
+- Each vertex and each pole is in the plane of its face and in the XY plane of the text, and each
+  loop is closed. The tolerance is the largest of the stored tolerances that apply.
+- Each edge is a bounded line, or a B-spline used from its first pole to its last, and ends on its
+  vertices.
+- No edge is in two loops. In a face with more than one loop, exactly one loop can contain all
+  others.
+- The root location of the shape puts the vertices at the same points as the `Placement`.
+- The text has at most 4096 faces and 65536 edges.
+
+If a condition is false, the text keeps its native kind, and `design.text-outline-unstated` names
+the condition. A text that such a feature takes whole as its `Profile` without preceding it in one
+Body also keeps its native kind and emits `design.text-outline-unstated`. A text that no extrusion
+or revolution takes as its `Profile` keeps its native kind without this loss.
 A native member can be the Tip. Intermediate shapes follow the same state and native-payload
 rules as other members; a state does not list a body absent from its geometry.
 A body displays its active `Tip` result through its own `Shape`, with visibility set by the body's
@@ -2988,8 +3029,8 @@ No other FreeCAD code carries a strict floor.
 
 The schema-4 target constructs a new document when the input has no retained FCStd
 archive graph, or when a geometry-depth decode holds bodies. Construction uses the
-parametric path when the input carries design history, and topology synthesis when it
-does not.
+parametric path when the input carries design history that the path admits, and topology
+synthesis otherwise.
 
 Parametric construction compiles a resolved design history into `PartDesign::Body`
 objects (each with an `App::Origin`, `Group`, `Tip`, and `<ObjectDeps>`),
@@ -2997,14 +3038,19 @@ objects (each with an `App::Origin`, `Group`, `Tip`, and `<ObjectDeps>`),
 and a `Spreadsheet::Sheet` (`Parameters`) with `ExpressionEngine` entries for
 non-literal parameter references. Admission requires one resolved product definition
 and one ordered scope with no occurrences, assemblies, configurations, suppression,
-rollback, unstated history, or unproduced bodies; typed numeric literal or
-direct-reference parameters without tolerances, display overrides, driven definitions,
-or untranslated source expressions; XY-plane sketches with one simple closed loop of
+rollback, unstated history, or unproduced bodies; typed numeric parameters without
+tolerances, display overrides, or driven definitions; XY-plane sketches with one simple closed loop of
 lines or circles, consistent construction geometry, and supported planar constraints
 (excluding `DistanceAxis::Along`, non-positive Euclidean distances, self-constraints,
 and frame-axis unary orientations); and one-sided, positive, blind, profile-normal
-solid `NewBody` pads or single-resolved-target `Cut` pockets. Any design history outside
-these admission limits is refused rather than replaced by topology synthesis. For a
+solid `NewBody` pads or single-resolved-target `Cut` pockets. Where the design history is
+outside these admission limits and the document has bodies, topology synthesis writes the
+bodies, and `fcstd/writer.history-omitted` states that the file holds no history and why.
+`export:evaluation.stale` names each stale or failed current state whose bodies are
+written. The write is refused where topology synthesis can write no body, and where the
+history is malformed, also when it is outside the admission limits: a repeated identity or
+container member, or a member, owner, sketch or parameter that a record names and the document
+does not hold. For a
 single-sketch history whose unread support has an identity frame and no plane
 modifiers, the writer assumes the origin XY plane and reports
 `fcstd/writer.plane-assumed`. Omitted metadata fields in the represented design arenas
@@ -3014,7 +3060,16 @@ modifiers, the writer assumes the origin XY plane and reports
 arena vocabulary, and native records from other formats are reported through native
 dispositions.
 
-Topology synthesis applies when the input has no design history. Each supported body
+A parameter becomes one spreadsheet cell with its expression as the formula. Arithmetic,
+comparisons, conditions, and every CADIR function except `sign` have a FreeCAD form. `ln`
+becomes `log`, `if` becomes `?:`, and `and`, `or`, and `not` become nested conditionals.
+A parameter whose expression has no FreeCAD form, such as a source expression that is not
+translated, becomes a cell with its stored value, and `export:parameter.flattened` names the
+parameter and the reason. With no stored value, the design history is outside the admission
+limits.
+
+Topology synthesis applies when the input has no design history, or a history that the
+parametric path does not admit. Each supported body
 becomes a `Part::Feature`. Its `Shape` property requests a text B-rep member. Body
 placement is stored in the root shape location and the `Placement` property. Product
 definitions become `App::Part` containers; occurrences become `App::Link` objects with
