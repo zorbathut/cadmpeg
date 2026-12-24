@@ -7,7 +7,7 @@ use cadmpeg_core::decode::WorkBudget;
 use cadmpeg_core::CodecError;
 use cadmpeg_ir::transform::Transform;
 
-use super::{changed_faces, crosses_travel, exact_plane, profile_frame, sole, transitions};
+use super::{changed_faces, crosses_travel, exact_plane, profile_frame, sole, transitions_between};
 use crate::design::decode::operands::limit_places::LimitPlaces;
 use crate::design::extrude_travel::{TravelEnd, TravelSides, TravelStart};
 use crate::design::extrusions::Extrusion;
@@ -258,7 +258,7 @@ impl Inputs<'_> {
             let current = &history.states()[state.state];
             let previous = &history.states()[state.previous];
             let (before, after) = history.topology(previous).zip(history.topology(current))?;
-            let earlier = transitions(self.histories, history, current, previous)?
+            let earlier = transitions_between(self.histories, history, current, previous)?
                 .into_iter()
                 .map(|transition| &transition.topology.faces)
                 .flat_map(|faces| faces.updated.iter().chain(&faces.deleted))
