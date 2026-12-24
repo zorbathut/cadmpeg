@@ -374,12 +374,15 @@ pub(super) fn validate_face_operands<'a>(
                             }
                             Some(
                                 design::DesignFeatureFamily::SheetMetalBend
+                                | design::DesignFeatureFamily::SheetMetalUnfold
                                 | design::DesignFeatureFamily::SheetMetalConvert,
                             ) => {
                                 group.is_some_and(|group| {
                                     group.role() == DesignOperandRole::ROLE_0X10
                                 })
                             }
+                            Some(design::DesignFeatureFamily::SheetMetalRip) => group
+                                .is_some_and(|group| group.role() == DesignOperandRole::BODIES_B),
                             Some(design::DesignFeatureFamily::SurfaceTrim) => {
                                 group.is_some_and(|group| {
                                     group.role() == DesignOperandRole::ROLE_0X9

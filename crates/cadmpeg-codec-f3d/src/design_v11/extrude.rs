@@ -2,7 +2,7 @@
 //! Extrusions in the v11 design layer (§6.3).
 
 mod at_target;
-mod chain;
+pub(super) mod chain;
 
 use cadmpeg_ir::design::construction::{
     kinds, Construction, InputRole, PlaneValue, Relation, ScalarDimension, Subject,

@@ -14546,6 +14546,25 @@ Parsed by:
 | 11 | 9 | `zero_run` | `bytes[9]` | little | spec | Their fold-scope prefix contains the indexed header |
 | 20 | 1 | `extension` | `u8` | little | spec | Their fold-scope prefix contains the indexed header |
 
+## `sheet_metal_corner_closure_prefix`
+
+Spec §3.1 · layout: byte offsets · size: not stated
+
+Offsets are relative to the primary indexed header of a scope whose extension byte is 0. Extension byte 1 inserts a zero u32 after it.
+
+Parsed by:
+- `crates/cadmpeg-codec-f3d/src/design/decode/scopes/corner_closure.rs`
+
+| Offset | Size | Field | Type | Endian | Src | Meaning |
+| -----: | ---: | ----- | ---- | ------ | --- | ------- |
+| 0 | 11 | `indexed_header` | `bytes[11]` | little | spec | is the fold-scope prefix, a u32 that is `0` for the default alignment |
+| 11 | 9 | `zero_run` | `bytes[9]` | little | spec | is the fold-scope prefix, a u32 that is `0` for the default alignment |
+| 20 | 1 | `extension` | `u8` | little | spec | is the fold-scope prefix, a u32 that is `0` for the default alignment · value `0` |
+| 21 | 4 | `alignment` | `u32` | little | spec | is the fold-scope prefix, a u32 that is `0` for the default alignment |
+| 25 | 4 | `bend_transition` | `u32` | little | spec | the u32 bend transition |
+| 29 | 4 | `closure_type` | `u32` | little | spec | the u32 closure type and a reference to the common |
+| 33 | 1 | `settings` | `u8` | little | spec | Presence byte of the settings reference. A complete local reference occupies 11 or 51 bytes. |
+
 ## `sheet_metal_bend_line`
 
 Spec §3.1 · layout: byte offsets · size: not stated
@@ -14678,6 +14697,7 @@ Offsets are relative to the indexed header with compact local references. Null a
 
 Parsed by:
 - `crates/cadmpeg-codec-f3d/src/design/decode/scopes/edge_flange.rs`
+- `crates/cadmpeg-codec-f3d/src/records/feature/sheet_metal/edge.rs`
 
 | Offset | Size | Field | Type | Endian | Src | Meaning |
 | -----: | ---: | ----- | ---- | ------ | --- | ------- |
@@ -14697,6 +14717,45 @@ Parsed by:
 Unstated regions:
 
 - `0..11` (11 B): Indexed record header.
+
+## `edge_flange_full_edge_wrapper`
+
+Spec §3.1 · layout: byte offsets · size: 73 B
+
+Offsets are relative to the indexed header with compact local references. An inline-type reference width shifts the following fields.
+
+Parsed by:
+- `crates/cadmpeg-codec-f3d/src/design/decode/scopes/edge_flange.rs`
+- `crates/cadmpeg-codec-f3d/src/records/feature/sheet_metal/edge.rs`
+
+| Offset | Size | Field | Type | Endian | Src | Meaning |
+| -----: | ---: | ----- | ---- | ------ | --- | ------- |
+| 0 | 11 | `indexed_header` | `bytes[11]` | little | spec | The full-edge wrapper has the same type and version |
+| 11 | 13 | `zero_prefix` | `bytes[13]` | little | spec | The full-edge wrapper has the same type and version |
+| 24 | 4 | `member_count` | `u32` | little | spec | The full-edge wrapper has the same type and version · value `1` |
+| 28 | 4 | `control` | `u32` | little | spec | The full-edge wrapper has the same type and version · value `0` |
+| 32 | 11 | `main_group` | `bytes[11]` | little | spec | The full-edge wrapper has the same type and version |
+| 43 | 4 | `null_bounds` | `bytes[4]` | little | spec | The full-edge wrapper has the same type and version |
+| 47 | 3 | `padding` | `bytes[3]` | little | spec | The full-edge wrapper has the same type and version |
+| 50 | 11 | `nested` | `bytes[11]` | little | spec | The full-edge wrapper has the same type and version |
+| 61 | 1 | `closing_zero` | `u8` | little | spec | The full-edge wrapper has the same type and version · value `0` |
+| 62 | 11 | `owner_scope` | `bytes[11]` | little | spec | The full-edge wrapper has the same type and version |
+
+## `edge_flange_v7_prefix`
+
+Spec §3.1 · layout: byte offsets · size: not stated
+
+Offsets are relative to the primary indexed header of the scope. Extension byte `1` inserts a zero u32 before the miter flag.
+
+Parsed by:
+- `crates/cadmpeg-codec-f3d/src/design/decode/scopes/edge_flange.rs`
+
+| Offset | Size | Field | Type | Endian | Src | Meaning |
+| -----: | ---: | ----- | ---- | ------ | --- | ------- |
+| 0 | 11 | `indexed_header` | `bytes[11]` | little | spec | The prefix of a version-7 `EdgeFlange` scope |
+| 11 | 9 | `zero_run` | `bytes[9]` | little | spec | The prefix of a version-7 `EdgeFlange` scope |
+| 20 | 1 | `extension` | `u8` | little | spec | The prefix of a version-7 `EdgeFlange` scope |
+| 21 | 1 | `mitered` | `u8` | little | spec | The prefix of a version-7 `EdgeFlange` scope |
 
 ## `sheet_metal_contour_short_prefix`
 
@@ -14754,6 +14813,19 @@ Parsed by:
 | 45 | 1 | `second_side` | `u8` | little | spec | A version-7 `ContourFlange` scope stores |
 | 46 | 1 | `centered` | `u8` | little | spec | A version-7 `ContourFlange` scope stores |
 | 47 | 24 | `direction` | `f64[3]` | little | spec | A version-7 `ContourFlange` scope stores |
+
+## `sheet_metal_profile_chain`
+
+Spec §3.1 · layout: byte offsets · size: not stated
+
+Parsed by:
+- `crates/cadmpeg-codec-f3d/src/design/decode/scopes/contour/current.rs`
+
+| Offset | Size | Field | Type | Endian | Src | Meaning |
+| -----: | ---: | ----- | ---- | ------ | --- | ------- |
+| 0 | 11 | `indexed_header` | `bytes[11]` | little | spec | The profile chain stores ten zero bytes after its indexed header |
+| 11 | 10 | `zero_run` | `bytes[10]` | little | spec | The profile chain stores ten zero bytes after its indexed header |
+| 21 | 1 | `member` | `u8` | little | spec | Presence byte of the member reference. The u32 curve count and the curve references follow it. A complete local reference occupies 11 or 51 bytes. |
 
 ## `sheet_metal_contour_vector_owner`
 

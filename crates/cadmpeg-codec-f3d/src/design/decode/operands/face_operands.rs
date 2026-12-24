@@ -255,8 +255,11 @@ pub(crate) fn decode_face_operands(
         let is_bend_stationary = matches!(
             scope.kind(),
             crate::records::feature::scope::DesignFeatureKind::Bend
+                | crate::records::feature::scope::DesignFeatureKind::Unfold
                 | crate::records::feature::scope::DesignFeatureKind::ConvertToSheetMetal
         ) && group.role() == DesignOperandRole::ROLE_0X10;
+        let is_rip_face = scope.kind() == crate::records::feature::scope::DesignFeatureKind::Rip
+            && group.role() == DesignOperandRole::BODIES_B;
         let is_split_face_operand = scope.kind()
             == crate::records::feature::scope::DesignFeatureKind::SplitFace
             && matches!(
@@ -322,6 +325,7 @@ pub(crate) fn decode_face_operands(
             && !is_pattern_face_seed
             && !is_split_face_operand
             && !is_bend_stationary
+            && !is_rip_face
             && !is_delete_face_operand
             && !is_surface_untrim_face_group(scope, group)
             && !is_emboss_face

@@ -326,6 +326,27 @@ Built through the Fusion API in Fusion `2706.1.17` for the removed faces of a `S
 
 Built through the Fusion API in Fusion `2706.1.17` for the faces of a `ConvertToSheetMetal` scope (DR-4156). `convert_to_sheet_metal.f3d` is a `60 × 40 × 2 mm` plate converted with its top face picked at `(30, 20, 2) mm` as the face that stays in place. It yields `1 body` of `4800 mm³`.
 
+### Sheet-metal rule
+
+Built through the Fusion API in Fusion `2706.1.17` for the values of a sheet-metal rule (DR-93). `sheet_rule_relief_width.f3d` is a `60 × 40 × 2 mm` plate converted to sheet metal, with a rule `R_ef_width` that differs from `Steel (mm)` in its `5 mm` bend radius and its `1.3 mm` bend-relief width, and a `20 mm` edge flange along the full edge at x = 60 mm. It yields `1 body` of `6593.98 mm³`.
+
+### Edge flange width
+
+Built through the Fusion API in Fusion `2706.1.17` for the width and the miter flag of an edge flange (DR-160, DR-564). `edge_flange_two_mitered.f3d` is a `60 × 40 × 2 mm` plate converted to sheet metal, with one `20 mm` edge flange along the full edges at x = 60 mm and y = 40 mm and mitered corners. It yields `1 body` of `8979.97 mm³`.
+
+### Rips and corner closures
+
+Built through the Fusion API in Fusion `2706.1.17` from a `60 × 40 × 2 mm` plate converted to sheet metal. `rip_between_points.f3d` cuts the plate with a `1 mm` gap from the edge at x = 0 mm, `5 mm` from its end at y = 40 mm, to the edge at x = 60 mm at y = 0 mm. It yields `2 bodies` of `2031.11 mm³` and `2630.54 mm³`. `corner_closure_square_relief.f3d` has a `15 mm` edge flange at x = 60 mm and another at y = 40 mm, and a Corner Closure between them with a `6 mm` square corner relief. It yields `1 body` of `7949.34 mm³`.
+
+### Unfolds
+
+Built through the Fusion API in Fusion `2706.1.17` from a `60 × 40 × 2 mm` plate converted to sheet metal, with a `20 mm` edge flange at x = 0 mm and another at x = 60 mm.
+
+| File | Stationary face | Bends | Volume (mm³) |
+| --- | --- | --- | ---: |
+| `unfold_one_bend.f3d` | top of the plate | x = 60 mm | `8098.90` |
+| `unfold_from_wall.f3d` | inner face of the wall at x = 62 mm | both | `8083.82` |
+
 ### Ribs and webs
 
 Built through the Fusion API in Fusion `2706.1.17` for the curve list of a `Rib` or `Web` scope (DR-1250). Each wall is symmetric and grows to the next material. Every fixture yields `1 body`.
@@ -470,6 +491,15 @@ Built through the Fusion API in Fusion `2706.1.17` and exported without a cloud 
 | --- | --- | --- |
 | `contour_flange_negative.f3d` | `-25 mm` | `0..25 mm` |
 | `contour_flange_two_sides.f3d` | `25 mm` and `10 mm` | `-25..10 mm` |
+
+### Contour flange side
+
+Built through the Fusion API in Fusion `2706.1.17` with one Contour Flange of `2.5 mm` that runs `25 mm` along the normal of its sketch. Both profiles hold a line between `(0, 0)` and `(30, 0)` and a line from `(30, 0)` to `(30, -20)`.
+
+| File | Sketch | First line drawn | First pick | Side | Volume (mm³) |
+| --- | --- | --- | --- | --- | ---: |
+| `contour_flange_side_two.f3d` | XZ | from `(0, 0)` | first line | Two | `3180.66` |
+| `contour_flange_second_curve_first.f3d` | XY | from `(30, 0)` | second line | One | `2868.16` |
 
 ### Copy/Paste Bodies
 
