@@ -130,7 +130,7 @@ fn solid(
                 token: token.into(),
                 token_integer: 0,
                 discriminator: 0,
-                design_references: design_references.to_vec(),
+                design_references: design_references.to_vec().into(),
                 ordinal: 0,
             },
         )
