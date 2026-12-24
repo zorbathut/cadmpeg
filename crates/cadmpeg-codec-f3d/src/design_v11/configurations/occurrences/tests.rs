@@ -277,6 +277,7 @@ fn a_copy_that_stores_no_placement_is_not_charged() {
                 .try_into()
                 .unwrap(),
             sources: Vec::new(),
+            component_mirror: None,
         });
     }
     let copy = occurrence("copy", Some(true));
