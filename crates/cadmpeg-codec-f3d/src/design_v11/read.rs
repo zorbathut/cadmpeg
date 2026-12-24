@@ -29,7 +29,7 @@ use cadmpeg_ir::design::selection::{
 };
 use cadmpeg_ir::geometry::{InlineSurface, ProceduralSurface};
 use cadmpeg_ir::ids::{BodyId, OccurrenceId, ProductDefinitionId, SubdId};
-use cadmpeg_ir::math::{Point3, Vector3};
+use cadmpeg_ir::math::{Point2, Point3, Vector3};
 use cadmpeg_ir::report::loss::LossNote;
 use cadmpeg_ir::subd::SubdSurface;
 use cadmpeg_ir::topology::{Body, BodyKind};
@@ -1967,15 +1967,7 @@ impl<'a> Read<'a> {
                     return None;
                 };
                 let frame = self.sketch_planes.get(&entity.sketch)?.as_ref()?;
-                let origin = frame.origin.get();
-                let x = frame.x_axis.as_raw();
-                let y = frame.y_axis.as_raw();
-                let pt2 = pt2.get();
-                FinitePoint3::new(cadmpeg_ir::math::Point3::new(
-                    origin.x + pt2.u * x.x + pt2.v * y.x,
-                    origin.y + pt2.u * x.y + pt2.v * y.y,
-                    origin.z + pt2.u * x.z + pt2.v * y.z,
-                ))
+                FinitePoint3::new(in_frame(frame, pt2.get()))
             }
             PickTarget::SpatialSketchEntity(entity_id) => {
                 let entity = self.spatial_entities_by_id.get(entity_id)?;
@@ -2788,6 +2780,40 @@ impl<'a> Read<'a> {
         Some((placement_origin(placement, false), normal))
     }
 
+    /// Discs that hold the curves of the sketch that holds the profile of
+    /// `scope`, each as its centre in model space and its radius. Construction
+    /// curves bound no profile. `None` where the sketch has no curve, or one of
+    /// another kind than a line, a circle, or an ellipse.
+    pub(super) fn profile_sketch_discs(
+        &self,
+        scope: &'a DesignParameterScope,
+    ) -> Option<Vec<(Point3, f64)>> {
+        let sketch = crate::record_ids::neutral_sketch_id(self.profile_placement(scope)?);
+        let frame = self.sketch_planes.get(&sketch)?.as_ref()?;
+        let mut discs = Vec::new();
+        for entity in self
+            .planar_entities
+            .iter()
+            .filter(|entity| entity.sketch == sketch && entity.construction != Some(true))
+        {
+            match entity.definition.solved_curve()? {
+                PlanarCurve::Point(_) => {}
+                PlanarCurve::Line { start, end } => {
+                    discs.extend([start, end].map(|end| (in_frame(frame, end.get()), 0.0)));
+                }
+                PlanarCurve::Circle { center, radius }
+                | PlanarCurve::Arc { center, radius, .. }
+                | PlanarCurve::Ellipse {
+                    center,
+                    radii: [radius, _],
+                    ..
+                } => discs.push((in_frame(frame, center.get()), radius.get())),
+                _ => return None,
+            }
+        }
+        (!discs.is_empty()).then_some(discs)
+    }
+
     /// Whether the component of the profile sketch, or of `scope` where no sketch
     /// holds the profile, owns the scope `plane`.
     pub(super) fn shares_profile_component(
@@ -2928,6 +2954,17 @@ pub(super) fn selects_together(selected: &DesignGroupSelection) -> bool {
     let own = selected.member_slots.iter().copied();
     let together = selected.slots.iter().copied().map(Some);
     !selected.slots.is_empty() && own.collect::<BTreeSet<_>>() != together.collect()
+}
+
+/// The model-space place of `point` of the plane of `frame`.
+fn in_frame(frame: &FrameValue, point: Point2) -> Point3 {
+    let (x, y) = (frame.x_axis.as_raw(), frame.y_axis.as_raw());
+    let origin = frame.origin.get();
+    Point3::new(
+        origin.x + point.u * x.x + point.v * y.x,
+        origin.y + point.u * x.y + point.v * y.y,
+        origin.z + point.u * x.z + point.v * y.z,
+    )
 }
 
 /// The lowercased component UUID of `scope`'s owning component, if it names one.

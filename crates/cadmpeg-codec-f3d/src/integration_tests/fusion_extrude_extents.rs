@@ -11,12 +11,8 @@ use crate::loss::F3dLossCode;
 use crate::test_support::design_facts::{rows, scalar, wire};
 use crate::F3dCodec;
 
-/// The offset of a target that is not known to lie ahead of the start, and the
-/// direction to it.
-const NOT_AHEAD: &[F3dLossCode] = &[
-    F3dLossCode::FeatureExtrudeTargetOffsetAssumed,
-    F3dLossCode::FeatureExtrudeTargetDirectionAssumed,
-];
+/// The offset of a target that is no plane parallel to the profile plane.
+const NOT_PARALLEL: &[F3dLossCode] = &[F3dLossCode::FeatureExtrudeTargetOffsetAssumed];
 
 /// The document and its last Extrude. Of the assumptions for the offsets, the
 /// direction to a target and the through-all controls, the decode charges those
@@ -53,35 +49,33 @@ fn last_extrude(bytes: &[u8], assumed: &[F3dLossCode]) -> (Value, Value) {
 /// The offset of 2 mm runs along the outward normal of the target face, and the
 /// neutral offset counts along the stated direction. The bottom face of the box
 /// lies ahead of the start and points against the direction. The 45 degree face
-/// lies behind the start, and its offset and the direction are charged (DR-461).
+/// lies behind the start in the whole profile and points against the direction
+/// too. It is inclined to the profile plane, and its offset is charged (DR-461).
 #[test]
 fn a_target_face_offset_runs_along_its_outward_normal() {
-    for (bytes, distance, assumed) in [
+    for (bytes, reversed, assumed) in [
         (
             &include_bytes!("../../../../corpus/f3d/extrude_to_face_plus2.f3d")[..],
-            2.0,
+            false,
             &[][..],
         ),
         (
             &include_bytes!("../../../../corpus/f3d/extrude_to_inclined_face_plus2.f3d")[..],
-            2.0,
-            NOT_AHEAD,
+            true,
+            NOT_PARALLEL,
         ),
     ] {
         let (ir, extrude) = last_extrude(bytes, assumed);
+        assert_eq!(
+            extrude["direction"]["reversed"]["value"], reversed,
+            "{extrude}"
+        );
         let end = &extrude["span"]["end"];
         assert_eq!(end["kind"], "to_geometry", "{extrude}");
         let offset = &end["value"]["offset"];
         assert_eq!(offset["kind"], "distance", "{extrude}");
         let stated = scalar(&ir, &offset["value"]);
-        assert!((stated.abs() - distance).abs() < 1e-9, "{extrude}");
-        if assumed.is_empty() {
-            assert_eq!(
-                extrude["direction"]["reversed"]["value"], false,
-                "{extrude}"
-            );
-            assert!(stated < 0.0, "{extrude}");
-        }
+        assert!((stated + 2.0).abs() < 1e-9, "{extrude}");
         assert!(
             extrude["native_options"].get("f3d:Side1Offset").is_none(),
             "{extrude}"
@@ -90,13 +84,14 @@ fn a_target_face_offset_runs_along_its_outward_normal() {
 }
 
 /// The Extrude ends at a plane at z = -12 mm with the normal +Z, behind its
-/// start (DR-461).
+/// start, and travels against the profile normal.
 #[test]
 fn a_target_plane_offset_keeps_its_sense_against_the_travel() {
     let (ir, extrude) = last_extrude(
         include_bytes!("../../../../corpus/f3d/extrude_to_plane_below_plus2.f3d"),
-        NOT_AHEAD,
+        &[],
     );
+    assert_eq!(extrude["direction"]["reversed"]["value"], true, "{extrude}");
     let end = &extrude["span"]["end"];
     assert_eq!(end["kind"], "to_plane", "{extrude}");
     let input = &end["value"]["inputs"][0];

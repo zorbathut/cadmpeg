@@ -3,6 +3,7 @@
 
 mod at_target;
 pub(super) mod chain;
+mod target_side;
 
 use cadmpeg_ir::design::construction::{
     kinds, Construction, InputRole, PlaneValue, Relation, ScalarDimension, Subject,
@@ -24,7 +25,7 @@ use cadmpeg_ir::design::selection::{
     Anchor, NativeOwner, Ordered, OrderedSelection, PickTarget, Picked, Picks,
 };
 use cadmpeg_ir::design::units::{Quantity, ValueKind};
-use cadmpeg_ir::math::{Point3, Vector3};
+use cadmpeg_ir::math::Vector3;
 use cadmpeg_ir::report::loss::LossNote;
 use cadmpeg_ir::scalar::{Angle, Length};
 use cadmpeg_ir::units::FinitePoint3;
@@ -48,6 +49,7 @@ use crate::records::feature::scope::DesignExtrudeScope;
 use crate::records::topology::construction::DesignConstructionOperandGroup;
 use crate::records::topology::extrude_selection::{DesignExtrudeFaceRole, DesignOperandRole};
 use chain::wall_sides;
+use target_side::Heights;
 
 type Group = DesignConstructionOperandGroup;
 
@@ -231,6 +233,8 @@ struct Extent {
     reversed: Option<bool>,
     span: Option<Span<Length>>,
     sides: Sides,
+    /// The side whose limit ends the span.
+    last: usize,
 }
 
 pub(super) fn extrude(
@@ -254,6 +258,7 @@ pub(super) fn extrude(
         reversed,
         mut span,
         sides,
+        last,
     } = extent(
         prologue,
         &measures,
@@ -283,7 +288,7 @@ pub(super) fn extrude(
         }
     }
     unused(prologue, &measures, &faces, source);
-    at_target::state(stored, &mut span, source, losses);
+    at_target::state(stored, last, &mut span, source, losses);
     if let Some(Span::Between { start, end }) = &span {
         if [start, end]
             .iter()
@@ -879,18 +884,20 @@ fn extent(
     };
     // The direction of a span without a distance, along the profile normal.
     let travel = if stored_reversed { -1.0 } else { 1.0 };
-    let start = start_height(prologue, measures, faces, source);
+    let heights = Heights::read(prologue, measures, faces, source);
     let mut target = |sense: Sense, group, side: usize, source: &mut Source<'_>| {
         let offset = measures.offsets[side].as_ref();
         to_group(group, (side, offset), sense, native_options, source, losses)
     };
-    let along = |sign: f64| Sense { sign, start };
+    let along = |sign: f64| Sense { sign, heights };
+    let mut last = 0;
     let (reversed, start, end, sides) = match prologue.extent() {
         None => {
             return Extent {
                 reversed: Some(stored_reversed),
                 span: None,
                 sides: Sides::One,
+                last,
             }
         }
         Some(Form::OneSidedDistance) => (
@@ -911,7 +918,7 @@ fn extent(
             target(
                 Sense {
                     sign: -sign,
-                    start: start.filter(|_| distance_reversed.is_some()),
+                    heights: heights.filter(|_| distance_reversed.is_some()),
                 },
                 faces.end(),
                 1,
@@ -945,13 +952,37 @@ fn extent(
             | Form::TwoSidedToTargetsOptionTwo
             | Form::TwoSidedToFaces,
         ) => {
-            let [first, second] = faces.two_ends();
-            (
-                Some(stored_reversed),
-                target(along(-travel), second, 1, source),
-                target(along(travel), first, 0, source),
-                Sides::Two,
-            )
+            let targets = faces.two_ends();
+            let placed = heights
+                .and_then(|heights| target_side::between(&heights, targets, measures, source));
+            let order = placed.map_or(
+                target_side::Order {
+                    reversed: stored_reversed,
+                    last: 0,
+                    same: false,
+                },
+                |(order, _)| order,
+            );
+            last = order.last;
+            let travel = if order.reversed { -1.0 } else { 1.0 };
+            let near = 1 - order.last;
+            let start = target(along(-travel), targets[near], near, source);
+            let end = target(along(travel), targets[order.last], order.last, source);
+            let assumed = match placed {
+                None => Some("by its stored direction reversal: its start and its two targets are not read as distinct planes parallel to the profile plane"),
+                Some((_, true)) => {
+                    Some("between its two target planes in the order that their offsets give them")
+                }
+                Some(_) if stored_reversed && !order.reversed => {
+                    Some("between its two target planes, against its stored direction reversal")
+                }
+                Some(_) => None,
+            };
+            if let Some(reading) = assumed {
+                losses.push(target_direction(source, reading));
+            }
+            let sides = if order.same { Sides::Same } else { Sides::Two };
+            (Some(order.reversed), start, end, sides)
         }
         Some(Form::SymmetricDistance) => {
             let amount = measures.along.as_ref().and_then(|along| along.length(sign));
@@ -972,6 +1003,7 @@ fn extent(
                     limit: None,
                 }),
                 sides: Sides::Symmetric,
+                last,
             };
         }
         Some(Form::TwoSidedThroughAll) => (
@@ -987,22 +1019,22 @@ fn extent(
             Sides::Symmetric,
         ),
         Some(Form::OneSidedToFace) => {
+            let toward = heights
+                .and_then(|heights| target_side::toward(&heights, faces.end(), measures, source));
+            let reversed = toward.as_ref().map_or(stored_reversed, |to| to.reversed);
+            let travel = if reversed { -1.0 } else { 1.0 };
             let end = target(along(travel), faces.end(), 0, source);
-            let offset = match &measures.offsets[0] {
-                Some(offset) => Some(offset.value),
-                None => source.held("Side1Offset").is_empty().then_some(0.0),
+            let assumed = match toward {
+                None => Some("by its stored direction reversal: its target is not read as a plane that the whole profile meets on one side of its start plane"),
+                Some(to) if to.by_offset => {
+                    Some("to its target plane as its offset moves it across the start plane")
+                }
+                Some(_) => None,
             };
-            let ahead = faces
-                .end()
-                .zip(offset)
-                .is_some_and(|(group, offset)| lies_ahead(group, offset, along(travel), source));
-            if !ahead {
-                losses.push(target_direction(
-                    source,
-                    "by its stored direction reversal: its target is not known to lie ahead of its start in that direction",
-                ));
+            if let Some(reading) = assumed {
+                losses.push(target_direction(source, reading));
             }
-            (Some(stored_reversed), Limit::AtOrigin, end, Sides::One)
+            (Some(reversed), Limit::AtOrigin, end, Sides::One)
         }
         Some(Form::OneSidedThroughNext) => (
             Some(stored_reversed),
@@ -1017,6 +1049,14 @@ fn extent(
             Sides::One,
         ),
     };
+    if reversed.is_some_and(|reversed| {
+        !target_side::on_sides(reversed, heights, prologue, measures, faces, source)
+    }) {
+        losses.push(target_direction(
+            source,
+            "as its stored direction reversal or the sign of its distance states: the target of one of its two sides is not read on its own side of the start",
+        ));
+    }
     Extent {
         reversed,
         span: Some(Span::Between {
@@ -1024,6 +1064,7 @@ fn extent(
             end: Box::new(end),
         }),
         sides,
+        last,
     }
 }
 
@@ -1078,73 +1119,8 @@ fn two_distances(
 struct Sense {
     /// The sign of the direction along the profile normal.
     sign: f64,
-    /// The height of the start, where it and the direction are known.
-    start: Option<f64>,
-}
-
-/// The distance of `point` from the model origin along `normal`.
-fn height(point: Point3, normal: Vector3) -> f64 {
-    point.vector_from(Point3::new(0.0, 0.0, 0.0)).dot(normal)
-}
-
-/// The height of the start plane along the profile normal, where the start is
-/// a plane parallel to the profile plane.
-fn start_height(
-    prologue: DesignExtrudePrologue,
-    measures: &Measures,
-    faces: &LimitGroups<'_>,
-    source: &Source<'_>,
-) -> Option<f64> {
-    let (profile, normal) = source.read.profile_plane(source.scope)?;
-    if prologue.start() == DesignExtrudeStart::ProfilePlane {
-        return Some(height(profile, normal));
-    }
-    let offset = measures.profile_offset.as_ref()?.value;
-    if starts_off_profile(prologue, faces) {
-        return Some(height(profile, normal) + offset);
-    }
-    let [group] = faces.start[..] else {
-        return None;
-    };
-    let (point, facing) = selected_plane(group, source)?;
-    let cosine = facing.dot(normal);
-    (1.0 - cosine.abs() <= EPS_PARALLEL).then(|| height(point, normal) + offset * cosine)
-}
-
-/// A point and the unit normal of the construction plane that `group` selects in
-/// the component of the profile, or a point and the outward normal of its plane
-/// face.
-fn selected_plane(group: &Group, source: &Source<'_>) -> Option<(Point3, Vector3)> {
-    let read = source.read;
-    if let [member] = group.members() {
-        if let Some(plane) = read.plane(source.scope, member.value) {
-            // An origin plane belongs to the component of the extrusion.
-            let owner = read
-                .named_work_plane(source.scope, member.value)
-                .unwrap_or(source.scope);
-            return read
-                .shares_profile_component(source.scope, owner)
-                .then(|| (plane.origin.get(), Vector3::from(plane.normal)));
-        }
-    }
-    let (point, outward) = read.plane_face(source.scope, group)?;
-    Some((point, outward.unit()?))
-}
-
-/// Whether the plane that `group` selects is parallel to the profile plane and
-/// lies ahead of the start, with and without its `offset`.
-fn lies_ahead(group: &Group, offset: f64, sense: Sense, source: &Source<'_>) -> bool {
-    const EPS_AHEAD_MM: f64 = 1e-6;
-    let (Some(start), Some((_, normal)), Some((point, facing))) = (
-        sense.start,
-        source.read.profile_plane(source.scope),
-        selected_plane(group, source),
-    ) else {
-        return false;
-    };
-    let cosine = facing.dot(normal);
-    let ahead = |moved: f64| sense.sign * (height(point, normal) + moved - start) > EPS_AHEAD_MM;
-    1.0 - cosine.abs() <= EPS_PARALLEL && ahead(0.0) && ahead(offset * cosine)
+    /// The heights above the start, where it and the direction are known.
+    heights: Option<Heights>,
 }
 
 /// A limit at what `group` selects. The stored offset runs along the outward
@@ -1164,7 +1140,9 @@ fn to_group(
         return Limit::Unread;
     };
     let offset = offset.filter(|offset| offset.value != 0.0);
-    let ahead = offset.is_some_and(|offset| lies_ahead(group, offset.value, sense, source));
+    let ahead = offset.zip(sense.heights).is_some_and(|(offset, heights)| {
+        heights.lies_ahead(group, offset.value, sense.sign, source)
+    });
     let direction = F3dLossCode::FeatureExtrudeTargetOffsetAssumed.note(format!(
         "feature {}: the offset of a target of the extent is read with the stated direction, and the target is not known to lie ahead of the start in that direction (DR-461).",
         source.feature

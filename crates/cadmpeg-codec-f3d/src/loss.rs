@@ -1116,7 +1116,7 @@ pub(crate) enum F3dLossCode {
     /// profile normal along the normal of the plane, or states the offset of a
     /// target that is not known to lie ahead of its start.
     FeatureExtrudeTargetOffsetAssumed,
-    /// The places of the start and the target of an Extrude do not settle its direction (DR-461).
+    /// The places of the start and the targets of an Extrude do not settle its direction (DR-461).
     FeatureExtrudeTargetDirectionAssumed,
     FeatureExtrudeZeroSideTaperIgnored,
     /// The taper of an Intersect, of a Cut with a wall thickness, or of a Cut
