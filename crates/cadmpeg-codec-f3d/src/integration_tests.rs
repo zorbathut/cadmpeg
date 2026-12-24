@@ -56,6 +56,7 @@ mod fusion_cylinder_primitives;
 mod fusion_datum_picks;
 mod fusion_double_tags;
 mod fusion_drafts;
+mod fusion_edge_flange_width;
 mod fusion_edge_recipe_nodes;
 mod fusion_extrude_cylinder_sides;
 mod fusion_extrude_distance_sign;
