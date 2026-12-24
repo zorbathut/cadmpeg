@@ -506,13 +506,16 @@ fn divide_loop_regions(
     }))
 }
 
-/// The profile that the stored rings of the Extrude of `scope` state. The
+/// The profile that the stored rings of the Extrude of `scope` state, with
+/// `outlines` also when only the outline of its picked parts closes. The
 /// reading has a work budget of its own, so it leaves the budget that the
 /// profiles of the design share unchanged.
 fn own_ring_profile(
     scope: &DesignParameterScope,
+    outlines: bool,
     selection: &SketchCurveSelectionResolution<'_>,
     resolution: &ExtrudeProfileResolution<'_>,
+    coincident: own_rings::Coincident,
 ) -> Result<Option<crate::design::profiles::PlanarProfileRef>, CodecError> {
     let work = resolution.profile_work.with_isolated_flags();
     let histories =
@@ -522,8 +525,15 @@ fn own_ring_profile(
         ..*resolution
     }
     .scoped(histories);
-    let own = own_rings::of_extrude(scope, selection, scoped)?;
+    let own = match own_rings::of_extrude(scope, selection, scoped, coincident)? {
+        Some(own) => Some(own),
+        None if outlines => absent_curves::from_outlines(scope, selection, scoped, coincident)?,
+        None => None,
+    };
     resolution.profile_work.note_skips_of(&work);
+    if own.is_some() && work.coincident_direction_assumed() {
+        resolution.profile_work.note_coincident_direction_assumed();
+    }
     Ok(own)
 }
 
@@ -1601,7 +1611,13 @@ fn bind_one_extrude_profile_selection_indexed(
                 PlanarProfileRef::Native(_) | PlanarProfileRef::SketchSelection { .. }
             )
         ) {
-            if let Some(selected) = own_ring_profile(scope, curve_resolution, &resolution)? {
+            if let Some(selected) = own_ring_profile(
+                scope,
+                true,
+                curve_resolution,
+                &resolution,
+                own_rings::Coincident::Assumed,
+            )? {
                 *profile = ProfileRef::Planar(selected);
             }
         }
@@ -1703,7 +1719,13 @@ fn bind_one_extrude_profile_selection_indexed(
 
         losses.extend(transition_loss);
         if let Some(whole) = divide_loop_regions(profile, sketches, &resolution, fast)? {
-            let own = own_ring_profile(scope, curve_resolution, &resolution)?;
+            let own = own_ring_profile(
+                scope,
+                false,
+                curve_resolution,
+                &resolution,
+                own_rings::Coincident::Refused,
+            )?;
             if !own.is_some_and(|own| own_rings::states_loops(&own, &whole, sketches)) {
                 losses.push(
                     crate::loss::F3dLossCode::FeatureProfileRegionDivisionAssumed.note(format!(
