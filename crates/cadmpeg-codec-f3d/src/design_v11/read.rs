@@ -3214,7 +3214,8 @@ impl<'a> Read<'a> {
                         return Some(selection);
                     }
                 }
-                operand
+                scope
+                    .extrude_profile()
                     .filter(|profile| {
                         matches!(group.members(), [member] if member.value == profile.record_index)
                     })
@@ -3295,7 +3296,8 @@ impl<'a> Read<'a> {
         )
     }
 
-    /// A native pick of `profile`, where it selects a part of a spatial sketch.
+    /// A native pick of the Extrude operand `profile`, where it selects a part
+    /// of a spatial sketch.
     fn within_spatial_sketch<O: MemberOrder>(
         &self,
         scope: &'a DesignParameterScope,
