@@ -16,7 +16,9 @@ use cadmpeg_ir::math::Point2;
 use cadmpeg_ir::scalar::{Angle, Length, PositiveLength};
 use cadmpeg_ir::units::FinitePoint2;
 
-use super::{entity, group, path_document, path_pattern, path_settings, Document, STREAM};
+use super::{
+    entity, group, path_document, path_pattern, path_settings, Document, Stated, STREAM,
+};
 use crate::loss::F3dLossCode;
 use crate::records::identity::Located;
 use crate::records::sketch_geometry::SketchCurveIdentity;
@@ -451,4 +453,43 @@ fn path_settings_of_an_assumed_frame_are_charged() {
     assert!(stated.complete());
     assert!(stated.noted(F3dLossCode::FeaturePathPatternSettingsFrameAssumed));
     assert!(!path_pattern(false).noted(F3dLossCode::FeaturePathPatternSettingsFrameAssumed));
+}
+
+/// A symmetric path pattern counts the instances of both sides together.
+#[test]
+fn a_symmetric_path_pattern_states_what_its_count_covers() {
+    let stated = |count, total, flip| {
+        let mut document = path_document(false);
+        let settings = path_settings(&mut document);
+        for (flag, value) in [
+            (&mut settings.symmetric, true),
+            (&mut settings.total_extent, total),
+            (&mut settings.flipped, flip),
+        ] {
+            flag.as_mut().unwrap().value = value;
+        }
+        document.parameters[0].value = Some(ParameterValue::Integer(count));
+        document.stated()
+    };
+    let sides = |stated: &Stated| {
+        let FeatureOperation::Pattern(pattern) = &stated.operation else {
+            panic!("expected a pattern")
+        };
+        let PatternLayout::Path { run, .. } = &pattern.layout else {
+            panic!("expected a path layout")
+        };
+        (run.sides.clone(), pattern.native_options.len())
+    };
+    let symmetric = Some(RunSides::Symmetric {
+        count: Some(SymmetricMeasure::Total),
+        extent: None,
+    });
+    let odd = stated(3, false, false);
+    assert!(odd.complete());
+    assert_eq!(sides(&odd), (symmetric.clone(), 1));
+    let even = stated(4, false, false);
+    assert!(even.lost("the side of the unpaired instance"));
+    let extent = stated(3, true, true);
+    assert!(extent.lost("the extent on each side of the run"));
+    assert_eq!(sides(&extent), (symmetric, 2));
 }

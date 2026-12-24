@@ -1456,45 +1456,6 @@ fn a_path_pattern_names_the_feature_that_its_seed_member_indexes() {
     }
 }
 
-/// A symmetric path pattern counts the instances of both sides together.
-#[test]
-fn a_symmetric_path_pattern_states_what_its_count_covers() {
-    let stated = |count, total, flip| {
-        let mut document = path_document(false);
-        let settings = path_settings(&mut document);
-        for (flag, value) in [
-            (&mut settings.symmetric, true),
-            (&mut settings.total_extent, total),
-            (&mut settings.flipped, flip),
-        ] {
-            flag.as_mut().unwrap().value = value;
-        }
-        document.parameters[0].value = Some(ParameterValue::Integer(count));
-        document.stated()
-    };
-    let sides = |stated: &Stated| {
-        let FeatureOperation::Pattern(pattern) = &stated.operation else {
-            panic!("expected a pattern")
-        };
-        let PatternLayout::Path { run, .. } = &pattern.layout else {
-            panic!("expected a path layout")
-        };
-        (run.sides.clone(), pattern.native_options.len())
-    };
-    let symmetric = Some(RunSides::Symmetric {
-        count: Some(SymmetricMeasure::Total),
-        extent: None,
-    });
-    let odd = stated(3, false, false);
-    assert!(odd.complete());
-    assert_eq!(sides(&odd), (symmetric.clone(), 1));
-    let even = stated(4, false, false);
-    assert!(even.lost("the side of the unpaired instance"));
-    let extent = stated(3, true, true);
-    assert!(extent.lost("the extent on each side of the run"));
-    assert_eq!(sides(&extent), (symmetric, 2));
-}
-
 #[test]
 fn path_pattern_states_the_extent_against_the_path() {
     let stated = path_pattern(false);
