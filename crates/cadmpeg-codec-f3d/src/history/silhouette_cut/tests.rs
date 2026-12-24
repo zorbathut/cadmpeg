@@ -43,7 +43,6 @@ fn state(bodies: i64, faces: &[(i64, &str, i64, Option<f64>)]) -> AsmHistoricalT
                 token_integer: 0,
                 discriminator: 0,
                 design_references: vec![reference],
-                discriminator: 0,
                 ordinal: 0,
             });
     }
