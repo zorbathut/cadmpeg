@@ -36,7 +36,7 @@ fn operand(record: u32, suffix: u32) -> DesignSketchProfileOperand {
 
 /// The losses of an Extrude whose profile group lists `members`. Its operands
 /// are 101 on one sketch and 102 on another, and `read` lists the operands
-/// whose regions the profile binder resolved.
+/// whose regions the profile binder resolved. The record 21 is a face operand.
 fn losses(members: &[u32], read: &[u32]) -> Vec<(String, String)> {
     let mut extrude = scope();
     extrude.extrude_mut().unwrap().extrude_native_profiles =
@@ -62,12 +62,16 @@ fn losses(members: &[u32], read: &[u32]) -> Vec<(String, String)> {
         ),
         group(80, 95, &[96], DesignConstructionOperandRole::ExtrudeProfile),
     ];
+    let mut face = crate::test_support::history::face_operand_21(2, &[0, -1, 3]);
+    face.id = format!("{STREAM}:face-operand#21");
+    face.scope_record_index = 80;
     let mut scopes = [extrude];
     let losses = bind_operand_regions(
         &mut scopes,
         &OperandSources {
             groups: &groups[..if members.contains(&95) { 2 } else { 1 }],
             faces: &[],
+            face_operands: &[face],
             profiles: &profiles,
             loft_sections: &HashMap::new(),
             placements: &[],
@@ -91,9 +95,15 @@ fn the_losses_of_operands_on_two_sketches_state_what_the_profile_holds() {
     let union = "feature.extrude-profile-group-union-assumed";
     let native = "feature.extrude-profile-group-native";
     let together = "the regions of 2 of its 2 Sketch-profile operands together";
-    let further = "states 1 further member(s) beside its 2 Sketch-profile operands";
+    let further = "states 1 member(s) that are neither Sketch-profile operands nor face recipes";
     for (members, read, expected) in [
         (&[101, 102][..], &[101, 102][..], &[(union, together)][..]),
+        (&[101, 102, 21], &[101, 102], &[(union, together)]),
+        (
+            &[101, 102, 21, 121],
+            &[101, 102],
+            &[(union, together), (native, further)],
+        ),
         (
             &[101, 102, 121],
             &[101, 102],

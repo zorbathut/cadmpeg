@@ -1610,6 +1610,7 @@ fn bind_one_extrude_profile_selection_indexed(
                     }
                     if let Some(own) = own_ring_profile(
                         scope,
+                        false,
                         curve_resolution,
                         &resolution,
                         own_rings::Coincident::Assumed,

@@ -2,7 +2,7 @@
 //! The reason of each Extrude profile that stays a native pick and that no
 //! other loss gives.
 
-use super::sketch_profiles::composable_sketch_profiles;
+use super::sketch_profiles::{composable_sketch_profiles, separate_sketch_profiles};
 use crate::design::extrusions::Extrusion;
 use crate::design::profiles::{PlanarProfileRef, ProfileRef};
 use crate::ids::native_stream;
@@ -103,6 +103,15 @@ pub(crate) fn charge_native_profiles(
             }
         }
         if stated {
+            continue;
+        }
+        // Each operand of a profile over several Sketches states its own picks,
+        // and their losses follow with the regions.
+        if extrusion
+            .scope
+            .extrude_native_profiles()
+            .is_some_and(separate_sketch_profiles)
+        {
             continue;
         }
         let reason = if native.is_none() {
