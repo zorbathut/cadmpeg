@@ -1185,7 +1185,7 @@ The version-5 `Assemble` tail stores a reference or a null slot after its first 
 
 **Need.** A body made by a new-body `Extrude`, then split by a `Split`, mirrored by a `Mirror`, or combined by a `Combine`, then selected by a join `Extrude`: the clauses and the recipe entries of the join's whole-body member compared with the body groups of the selected body in the preceding state.
 
-**Note.** The decoder reads past the further items. The last entry of the recipe names the body (`f3d.md` §3.1 "A construction-recipe record").
+**Note.** The decoder reads past the further items. The last entry of the recipe names the body of a member with at most one body browser node (`f3d.md` §3.1 "A construction-recipe record").
 
 ### DR-1046. Body entries of a cut, and of a join with several bodies
 
