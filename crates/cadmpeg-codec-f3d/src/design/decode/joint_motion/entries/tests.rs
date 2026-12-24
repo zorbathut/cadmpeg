@@ -322,12 +322,9 @@ fn a_record_without_parents_takes_the_joint_of_its_base_level() {
         assert!(motion.unparented);
         assert_eq!(motion.joint, Some(JOINT), "{version} {occurrences}");
         assert_eq!(motion.entries.len(), 1);
-        if version == 2 {
-            assert!(motion.activation.is_none());
-            continue;
-        }
         let state = motion.activation.expect("a state");
-        assert!(state.suppressed.value && !state.light_bulb.value);
+        assert_eq!(state.suppressed.value, version == 3);
+        assert!(!state.light_bulb.value);
         assert!(!state.locked.expect("a lock byte").value);
     }
     // A parent that is a joint is the joint.

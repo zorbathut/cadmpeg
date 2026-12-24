@@ -37,7 +37,7 @@ pub(super) struct RegisteredMotion {
     pub(super) entries: Vec<FreedomEntry>,
     /// The state that the record stores beside its slots.
     pub(super) activation: Option<DesignJointActivation>,
-    /// Whether a version-3 record stores a state that is not read.
+    /// Whether a record of version 2 or 3 stores a state that is not read.
     pub(super) state_unread: bool,
 }
 
@@ -132,7 +132,7 @@ pub(super) fn registered_motion<'t>(
         external,
         entries,
         activation,
-        state_unread: version == 3 && activation.is_none(),
+        state_unread: matches!(version, 2 | 3) && activation.is_none(),
     })
 }
 

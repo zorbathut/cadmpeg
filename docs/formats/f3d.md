@@ -3754,6 +3754,12 @@ stores the light-bulb byte: `1` shows the joint and `0` hides it. A rigid joint
 and a rigid group store this state after six empty slots, and they store no lock
 byte. A hidden rigid group keeps the light-bulb byte `1`; one hidden-occurrence
 record for each member (§3.1, "A hidden-occurrence record") hides the members.
+A version-2 motion record stores its state between the child references and the
+slots: its state offset 0 stores the light-bulb byte, its state offset 1 stores
+the suppression byte, and four zero bytes close that state. The bytes have the
+version-3 values. A joint that is saved in both versions stores the same ordinal,
+the same suppression, and the same light bulb. The motion record of an
+`As-built` joint has the same state.
 
 The base level of a motion record ends the record. In version 3 it follows the
 state and stores a u32 occurrence count, that many references to occurrence
@@ -3780,12 +3786,6 @@ that name the same joint. Without such a record, the records of one joint that
 store the same freedom codes and the same state give its motion. A record whose
 base level names no joint that is read, and records of one joint that differ,
 bind no joint, and the decoder reports `assembly.joint-motion-record-unbound`.
-A version-2 motion record stores its state between the child references and the slots:
-its state offset 0 stores the light-bulb byte, its state offset 1 stores the suppression byte,
-and four zero bytes close that state. The bytes have the version-3 values. A
-joint that is saved in both versions stores the same ordinal, the same
-suppression, and the same light bulb. The motion record of a compact
-`As-built` joint has the same state.
 
 The class-363 carrier subform uses the operand-frame reference as its locator.
 The class-363 frame is 389 bytes and has a paired class-264 header. Its rigid
