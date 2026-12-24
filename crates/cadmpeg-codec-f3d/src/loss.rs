@@ -466,8 +466,6 @@ pub(crate) enum F3dLossCode {
     /// occurrence.
     AssemblyGeometricOperandPoseAssumed,
     AssemblyAdditionalOwnerMotionAssumed,
-    AssemblyExtendedTailAssumed,
-    AssemblyExtendedTypedTailAssumed,
     /// A registered `Assemble` scope with a reference in its tail slot that the
     /// version-three grammar does not read; the decoder keeps the scope
     /// without the reference.
@@ -1527,7 +1525,6 @@ pub(crate) enum F3dLossCode {
     FeatureLoftPointUnresolved,
     /// A `SurfaceExtend` scope projects with an unresolved extension method.
     FeatureSurfaceExtendMethodUnresolved,
-    FeatureSplitToolExtensionAssumed,
     FeatureSplitToolExtensionUnresolved,
     FeatureSplitBodyFaceToolGroupAssumed,
     /// A Split tool stays native when its face or WorkPlane selection is unresolved.
@@ -2139,8 +2136,6 @@ impl F3dLossCode {
             Self::AssemblyAdditionalOwnerMotionAssumed => {
                 "assembly.additional-owner-motion-assumed"
             }
-            Self::AssemblyExtendedTailAssumed => "assembly.extended-tail-assumed",
-            Self::AssemblyExtendedTypedTailAssumed => "assembly.extended-typed-tail-assumed",
             Self::AssemblyTailSlotUnverified => "assembly.tail-slot-unverified",
             Self::AssemblyScopeGrammarUnread => "assembly.scope-grammar-unread",
             Self::AssemblyOperandNestedPathRetained => "assembly.operand-nested-path-retained",
@@ -2852,7 +2847,6 @@ impl F3dLossCode {
             Self::FeatureSplitSketchNormalAssumed => "feature.split-sketch-normal-assumed",
             Self::FeatureSelectionSketchOrBodyAssumed => "feature.selection-sketch-or-body-assumed",
             Self::FeatureSplitToolFaceUnresolved => "feature.split-tool-face-unresolved",
-            Self::FeatureSplitToolExtensionAssumed => "feature.split-tool-extension-assumed",
             Self::FeatureSplitToolExtensionUnresolved => "feature.split-tool-extension-unresolved",
             Self::FeatureSurfaceExtendMethodUnresolved => {
                 "feature.surface-extend-method-unresolved"
@@ -3358,8 +3352,6 @@ impl F3dLossCode {
             | Self::AssemblyGeometricOperandPoseAssumed
             | Self::AssemblyMotionBindingAssumed
             | Self::AssemblyAdditionalOwnerMotionAssumed
-            | Self::AssemblyExtendedTailAssumed
-            | Self::AssemblyExtendedTypedTailAssumed
             | Self::AssemblyTailSlotUnverified
             | Self::AssemblyScopeGrammarUnread
             | Self::AssemblyOperandNestedPathRetained
@@ -3785,7 +3777,6 @@ impl F3dLossCode {
             | Self::FeatureLoftSectionUnresolved
             | Self::FeatureLoftPointUnresolved
             | Self::FeatureSurfaceExtendMethodUnresolved
-            | Self::FeatureSplitToolExtensionAssumed
             | Self::FeatureSplitToolExtensionUnresolved
             | Self::FeatureSplitBodyFaceToolGroupAssumed
             | Self::FeatureSplitToolFaceUnresolved
@@ -4530,7 +4521,6 @@ impl F3dLossCode {
             | Self::FeatureLoftSectionUnresolved
             | Self::FeatureLoftPointUnresolved
             | Self::FeatureSurfaceExtendMethodUnresolved
-            | Self::FeatureSplitToolExtensionAssumed
             | Self::FeatureSplitToolExtensionUnresolved
             | Self::FeatureSplitBodyFaceToolGroupAssumed
             | Self::FeatureSplitToolFaceUnresolved
@@ -4601,8 +4591,6 @@ impl F3dLossCode {
             | Self::AssemblyGeometricOperandPoseAssumed
             | Self::AssemblyMotionBindingAssumed
             | Self::AssemblyAdditionalOwnerMotionAssumed
-            | Self::AssemblyExtendedTailAssumed
-            | Self::AssemblyExtendedTypedTailAssumed
             | Self::AssemblyTailSlotUnverified
             | Self::AssemblyScopeGrammarUnread
             | Self::AssemblyOperandNestedPathRetained
@@ -5026,8 +5014,6 @@ mod tests {
                 "assembly.geometric-angle-sense-assumed",
                 "assembly.geometric-operand-pose-assumed",
                 "assembly.additional-owner-motion-assumed",
-                "assembly.extended-tail-assumed",
-                "assembly.extended-typed-tail-assumed",
                 "assembly.tail-slot-unverified",
                 "assembly.scope-grammar-unread",
                 "assembly.operand-nested-path-retained",
@@ -5501,7 +5487,6 @@ mod tests {
                 "feature.loft-section-unresolved",
                 "feature.loft-point-unresolved",
                 "feature.surface-extend-method-unresolved",
-                "feature.split-tool-extension-assumed",
                 "feature.split-tool-extension-unresolved",
                 "feature.split-body-face-tool-group-assumed",
                 "feature.split-tool-face-unresolved",
