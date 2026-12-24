@@ -1234,6 +1234,9 @@ pub(crate) enum F3dLossCode {
     /// Extrude profile selections took the stored outline of picked parts whose
     /// own stored rings do not all close.
     FeatureProfilePartsOutlineAssumed,
+    /// Extrude profile selections took stored rings of which a line has further
+    /// pieces past a corner of its ring.
+    FeatureProfileLengthenedLineAssumed,
     /// Extrude profile selections assume the smallest concentric sketch-circle ring set that
     /// covers a cap bounded by a preceding body cylinder.
     FeatureProfileBodyCircleRingsAssumed,
@@ -2506,6 +2509,7 @@ impl F3dLossCode {
                 "feature.profile-transition-region-assumed"
             }
             Self::FeatureProfilePartsOutlineAssumed => "feature.profile-parts-outline-assumed",
+            Self::FeatureProfileLengthenedLineAssumed => "feature.profile-lengthened-line-assumed",
             Self::FeatureProfileBodyCircleRingsAssumed => {
                 "feature.profile-body-circle-rings-assumed"
             }
@@ -3481,6 +3485,7 @@ impl F3dLossCode {
             | Self::FeatureProfileRegionDivisionAssumed
             | Self::FeatureProfileTransitionRegionAssumed
             | Self::FeatureProfilePartsOutlineAssumed
+            | Self::FeatureProfileLengthenedLineAssumed
             | Self::FeatureProfileBodyCircleRingsAssumed
             | Self::FeatureSpatialProfileTransitionAssumed
             | Self::DeleteFaceFrameControlsAssumed
@@ -4198,6 +4203,7 @@ impl F3dLossCode {
             | Self::FeatureProfileRegionDivisionAssumed
             | Self::FeatureProfileTransitionRegionAssumed
             | Self::FeatureProfilePartsOutlineAssumed
+            | Self::FeatureProfileLengthenedLineAssumed
             | Self::FeatureProfileBodyCircleRingsAssumed
             | Self::FeatureSpatialProfileTransitionAssumed
             | Self::DeleteFaceFrameControlsAssumed
@@ -5138,6 +5144,7 @@ mod tests {
                 "feature.profile-region-division-assumed",
                 "feature.profile-transition-region-assumed",
                 "feature.profile-parts-outline-assumed",
+                "feature.profile-lengthened-line-assumed",
                 "feature.profile-body-circle-rings-assumed",
                 "feature.spatial-profile-transition-assumed",
                 "feature.delete-face-frame-controls-assumed",

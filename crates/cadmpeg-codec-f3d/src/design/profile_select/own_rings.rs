@@ -31,6 +31,11 @@ pub(super) enum Coincident {
     /// The region is read, and the assumption on the traversal flags of these
     /// curves is noted.
     Assumed,
+    /// As `Assumed`, for a profile with a ring of which a line was lengthened
+    /// after the pick. A circle with a coincident twin can also have the
+    /// assumed node at angle pi, which is noted. A profile without such a line
+    /// has no reading.
+    AssumedWithLengthenedLines,
 }
 
 /// Read the rings of the one profile that `scope` stores.
@@ -263,6 +268,23 @@ fn resolve(
     resolution: ScopedExtrudeProfileResolution<'_>,
     coincident: Coincident,
 ) -> Result<Option<PlanarProfileRef>, CodecError> {
+    let restated;
+    let stored = if matches!(coincident, Coincident::AssumedWithLengthenedLines) {
+        let mut lengthened = false;
+        let mut current = Vec::with_capacity(stored.len());
+        for rings in stored {
+            let changed = with_lengthened_lines(rings, resolution)?;
+            lengthened |= changed.is_some();
+            current.push(changed.unwrap_or_else(|| rings.clone()));
+        }
+        if !lengthened {
+            return Ok(None);
+        }
+        restated = current;
+        restated.as_slice()
+    } else {
+        stored
+    };
     let mut regions = Vec::new();
     for rings in stored {
         let Some(region) = region(rings, sketch, resolution, coincident)? else {
@@ -273,6 +295,28 @@ fn resolve(
         }
     }
     Ok(PlanarProfileRef::sketch_regions(sketch.id.clone(), regions).ok())
+}
+
+/// `rings` with their entries restated for the lines that were lengthened after
+/// the pick. `None` when no ring has such a line.
+fn with_lengthened_lines(
+    rings: &[Ring],
+    resolution: ScopedExtrudeProfileResolution<'_>,
+) -> Result<Option<Vec<Ring>>, CodecError> {
+    let mut lengthened = false;
+    let mut current = Vec::with_capacity(rings.len());
+    for ring in rings {
+        let restated = crate::design::geometry::counted_incidence::members_of_lengthened_lines(
+            ring,
+            resolution.entities,
+            resolution.linear_tolerance,
+            resolution.profile_work,
+            resolution.ctx,
+        )?;
+        lengthened |= restated.is_some();
+        current.push(restated.unwrap_or_else(|| ring.clone()));
+    }
+    Ok(lengthened.then_some(current))
 }
 
 /// The area that `rings` enclose, the exterior ring first. `None` when their
@@ -313,7 +357,8 @@ pub(super) fn region(
     if selected.crossing_runs_assumed()
         || (selected.assumptions.coincident && matches!(coincident, Coincident::Refused))
         || selected.assumptions.island_absence
-        || selected.assumptions.coincident_circle_piece
+        || (selected.assumptions.coincident_circle_piece
+            && !matches!(coincident, Coincident::AssumedWithLengthenedLines))
     {
         return Ok(None);
     }
@@ -345,6 +390,9 @@ pub(super) fn region(
     let region = SketchProfileRegion::trimmed(outer, holes).ok();
     if region.is_some() && selected.assumptions.coincident {
         work.note_coincident_direction_assumed();
+    }
+    if region.is_some() && selected.assumptions.coincident_circle_piece {
+        work.note_coincident_circle_piece_assumed();
     }
     Ok(region)
 }
