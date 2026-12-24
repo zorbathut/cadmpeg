@@ -130,7 +130,7 @@ pub(super) fn extrude(
     let profile = profile(source);
     let Extent {
         reversed,
-        span,
+        mut span,
         sides,
     } = extent(
         prologue,
@@ -161,7 +161,7 @@ pub(super) fn extrude(
         }
     }
     unused(prologue, &measures, &faces, source);
-    at_target::charge(stored, span.as_ref(), source, losses);
+    at_target::state(stored, &mut span, source, losses);
     if let Some(Span::Between { start, end }) = &span {
         if [start, end]
             .iter()
