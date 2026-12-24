@@ -1284,6 +1284,7 @@ fn a_profile_group_of_a_face_and_a_sketch_operand_names_both() {
                 shown.then(|| DesignSweptSelection {
                     profile: Some(DesignSelectedProfile::Sketch(sketch.clone())),
                     axis: None,
+                    axis_sense: None,
                     inferred: false,
                 });
             let stated = document.stated();
@@ -1315,6 +1316,7 @@ fn an_unread_member_beside_a_sketch_operand_is_a_native_pick() {
     document.records.design_parameter_scopes[0].swept_selection = Some(DesignSweptSelection {
         profile: Some(DesignSelectedProfile::Sketch(sketch.clone())),
         axis: None,
+        axis_sense: None,
         inferred: false,
     });
     let stated = document.stated();
