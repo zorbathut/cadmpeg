@@ -867,27 +867,6 @@ impl StartRun {
     }
 }
 
-/// The plane that history solved for a pick. A mirror does not use an x axis,
-/// so it is the model axis that follows the largest component of the normal,
-/// projected into the plane. An origin plane then gets its stored u axis.
-fn solved_plane(plane: DesignPlane) -> Option<PlaneValue> {
-    let normal = plane.normal();
-    let n = Vector3::from(normal);
-    let [x, y, z] = [n.x.abs(), n.y.abs(), n.z.abs()];
-    let along = if x >= y && x >= z {
-        Vector3::new(0.0, 1.0, 0.0)
-    } else if y >= z {
-        Vector3::new(0.0, 0.0, 1.0)
-    } else {
-        Vector3::new(1.0, 0.0, 0.0)
-    };
-    Some(PlaneValue {
-        origin: plane.origin(),
-        normal,
-        x_axis: UnitVector3::normalized(along - n.scale(along.dot(n)))?,
-    })
-}
-
 /// A path pattern stores its path in its group of role 0x5 and its seeds in
 /// its other group. Its count and its distance are the parameters of roles
 /// `countU` and `PathPatternDelta`.
