@@ -74,6 +74,7 @@ mod fusion_mirror_component;
 mod fusion_mirror_remove;
 mod fusion_motion_links;
 mod fusion_occurrence_placements;
+mod fusion_occurrence_states;
 mod fusion_path_patterns;
 mod fusion_patterns;
 mod fusion_profile_regions;

@@ -104,8 +104,6 @@ pub(crate) enum F3dLossCode {
     SceneOverrideUnbound,
     /// A direct operation-table pose is applied uniformly to its definition.
     OperationPoseApplied,
-    /// A version-four operation table is applied with its path-ordinal value read as leaving the pose unchanged.
-    OperationPosePathOrdinalAssumed,
     /// A version-two or version-three operation table of an unsettled form is applied with the pose semantics of version one.
     OperationPoseVersionAssumed,
     /// The pose of a table of an unsettled form that names containing occurrences is read in the root component frame, and the stored placement does not confirm it.
@@ -929,7 +927,10 @@ pub(crate) enum F3dLossCode {
     /// record it changes.
     HistoryStateNameInherited,
     /// An evaluation before an unread timeline item that moves, creates, or
-    /// re-owns occurrences takes the current poses and occurrence membership.
+    /// re-owns occurrences takes the current poses and occurrence membership,
+    /// or an evaluation takes the current pose of an occurrence whose operation
+    /// table is read but not shown to agree with that pose at the saved timeline
+    /// position.
     HistoryStatePosesAssumed,
     /// The state after a timeline item that creates, moves, or re-owns
     /// occurrences and stores no history state is taken to be the state of
@@ -1860,9 +1861,6 @@ impl F3dLossCode {
             Self::ScopeOutputOwnerUnresolved => "scope.output-owner-unresolved",
             Self::ScopeSketchOwnerMismatch => "scope.sketch-owner-mismatch",
             Self::OperationPoseApplied => "assembly.operation-table-pose",
-            Self::OperationPosePathOrdinalAssumed => {
-                "assembly.operation-table-path-ordinal-assumed"
-            }
             Self::OperationPoseVersionAssumed => "assembly.operation-table-version-assumed",
             Self::OperationPoseFrameAssumed => "assembly.operation-table-frame-assumed",
             Self::OperationPoseDisagrees => "assembly.operation-table-pose-disagrees",
@@ -3016,7 +3014,6 @@ impl F3dLossCode {
             | Self::ScopeOwnerKindAssumed
             | Self::ScopeOutputOwnerUnresolved
             | Self::OperationPoseApplied
-            | Self::OperationPosePathOrdinalAssumed
             | Self::OperationPoseVersionAssumed
             | Self::OperationPoseFrameAssumed
             | Self::OperationPoseNative
@@ -3838,7 +3835,6 @@ impl F3dLossCode {
             | Self::CoilShortControlsAssumed
             | Self::CoilSupportSelectionAssumed
             | Self::OperationPoseApplied
-            | Self::OperationPosePathOrdinalAssumed
             | Self::OperationPoseVersionAssumed
             | Self::OperationPoseFrameAssumed
             | Self::OperationPoseDisagrees
@@ -4662,7 +4658,6 @@ mod tests {
                 "scene.override-ambiguous",
                 "scene.override-unbound",
                 "assembly.operation-table-pose",
-                "assembly.operation-table-path-ordinal-assumed",
                 "assembly.operation-table-version-assumed",
                 "assembly.operation-table-frame-assumed",
                 "scope.owner-unresolved",

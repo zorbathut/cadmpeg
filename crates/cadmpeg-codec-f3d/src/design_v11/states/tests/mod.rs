@@ -42,10 +42,9 @@ use super::steps::{step, Current, Stepper, Versions};
 use super::{
     attach_bound, bind, body_starts, bridged, contest, creates, held, history_owners, holding,
     inherited_bodies, linked, mark_current, mark_removals, marked, omitted, parts, placed, plan,
-    poses_assumed, project, resolve, role, stopped, tails_assumed, targets, unresolved, unstated,
-    unstated_starts, wants, BlobSource, CarryStop, Chain, Consumed, Entry, History, HistoryBlob,
-    Kind, Marks, Moves, Plan, Planned, Reach, Reader, Role, Rule, Scope, StateOf, Tail, Tails,
-    Walk,
+    project, resolve, role, stopped, tails_assumed, targets, unresolved, unstated, unstated_starts,
+    wants, BlobSource, CarryStop, Chain, Consumed, Entry, History, HistoryBlob, Kind, Marks, Moves,
+    Plan, Planned, PoseGap, Reach, Reader, Role, Rule, Scope, StateOf, Tail, Tails, Walk,
 };
 
 mod consumed_owners;
@@ -57,6 +56,7 @@ mod independent_stops;
 mod linked_scopes;
 mod member_bindings;
 mod native_carry;
+mod occurrence_poses;
 mod owned_states;
 mod removed_bodies;
 mod revision_changes;
@@ -718,6 +718,7 @@ struct Outcome {
     evaluations: Vec<Evaluation>,
     carried: Vec<UnknownRecord>,
     losses: Vec<LossNote>,
+    pose_gap: PoseGap,
     /// The decode context holds a resource refusal after the walk.
     refused: bool,
     /// The number of steps of each walk.
@@ -859,6 +860,7 @@ fn run_stopping(
     let shared_ids =
         super::SharedDocumentIds::new(cadmpeg_ir::codec::Codec::native_token(&crate::F3dCodec));
     let mut reader = Reader {
+        pose_gap: &mut None,
         workers: 1,
         projected_ends: 0,
         ctx: &ctx,
@@ -895,12 +897,14 @@ fn run_stopping(
     );
     losses.extend(marked(definition, &histories, &marks));
     let emitted = super::emitted_planned(&planned, &entries, &evaluations);
-    losses.extend(poses_assumed(definition, &entries, &planned[..emitted]));
+    let pose_gap = PoseGap::new(definition, &entries, &planned[..emitted]);
+    losses.extend(pose_gap.loss(|_| false));
     losses.extend(holding(definition, &entries, &planned[..emitted]));
     Outcome {
         evaluations,
         carried,
         losses,
+        pose_gap,
         refused: ctx.resource_refusal().is_some(),
         steps,
     }

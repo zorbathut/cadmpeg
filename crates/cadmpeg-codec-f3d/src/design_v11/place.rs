@@ -281,6 +281,15 @@ pub(super) fn creations(
     moves
 }
 
+/// Whether `place` is a cut-and-paste, which gives its occurrence another
+/// owner.
+pub(super) fn is_cut_paste(place: &Place) -> bool {
+    matches!(
+        place.source_settings.get(&cadmpeg_ir::codec_name!("f3d:item_kind")),
+        Some(NativeOption::Text(Dimension::Literal(kind))) if kind.as_str() == "CutPaste"
+    )
+}
+
 /// Give each item that pastes or cuts one occurrence the name that Fusion
 /// shows: the stored kind spelling and the name of the occurrence. Each name
 /// is composed and charged; an item whose occurrence has no known name keeps
