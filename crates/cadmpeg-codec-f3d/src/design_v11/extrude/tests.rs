@@ -1870,10 +1870,10 @@ fn a_member_extrude_can_pick_a_synthesized_sketch_owner() {
 mod cut_taper;
 mod mixed_profile_walls;
 mod opaque_walls;
+mod place_in_target;
 mod plane_targets;
 mod separate_sketches;
 mod side_controls;
 mod symmetric_measure;
 mod tapered_through_all;
 mod target_place;
-mod target_words;
