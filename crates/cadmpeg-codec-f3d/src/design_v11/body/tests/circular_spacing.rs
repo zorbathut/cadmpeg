@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
+use cadmpeg_ir::design::construction::FrameValue;
 use cadmpeg_ir::design::ops::sketch::{
     EntityDefinition, PlanarCurve, Sketch, SketchPlane, SketchSolve,
 };
@@ -500,7 +501,8 @@ fn axis(stated: &Stated) -> &Construction<kinds::Axis> {
     &layout.axis
 }
 
-/// Entity kinds 6, 9 and 11 supply their own axis, and kind 7 is an axis. A
+/// Entity kinds 6, 9 and 11 supply their own axis, kind 7 is an axis, and kinds
+/// 8 and 10 are lines. A
 /// selection that names no entity of the design is a native pick of its record
 /// under a loss, beside the stored line.
 #[test]
@@ -510,7 +512,9 @@ fn a_stored_axis_line_names_its_selection() {
         (9, Some(Relation::AxisOf)),
         (11, Some(Relation::AxisOf)),
         (7, Some(Relation::Coincident)),
-        (10, None),
+        (8, Some(Relation::Coincident)),
+        (10, Some(Relation::Coincident)),
+        (12, None),
     ] {
         let (stated, role) = axis_input(kind, None);
         assert_eq!(role.map(|role| role.relation), relation, "{kind}");
@@ -572,22 +576,13 @@ fn work_axis(x: f64, z: f64) -> DesignParameterScope {
     scope
 }
 
-/// A sketch on the XY plane whose normal has the Z component `z`.
-fn sketch_with_normal(id: cadmpeg_ir::design::ids::SketchId, z: f64) -> Sketch {
-    let unit = |x, y, z| UnitVector3::normalized(Vector3::new(x, y, z)).unwrap();
+/// A sketch in `frame`.
+fn sketch_in(id: cadmpeg_ir::design::ids::SketchId, frame: FrameValue) -> Sketch {
     Sketch {
         id,
         owner: crate::record_ids::neutral_feature_id(&scope_at(DesignFeatureKind::WorkAxis, 470)),
         name: None,
-        plane: SketchPlane::Placed(Box::new(Construction::new(
-            Vec::new(),
-            Some(cadmpeg_ir::design::construction::FrameValue {
-                origin: FinitePoint3::ZERO,
-                x_axis: UnitVector3::X_AXIS,
-                y_axis: unit(0.0, z, 0.0),
-                z_axis: unit(0.0, 0.0, z),
-            }),
-        ))),
+        plane: SketchPlane::Placed(Box::new(Construction::new(Vec::new(), Some(frame)))),
         origin: None,
         solve: SketchSolve {
             state: None,
@@ -605,10 +600,48 @@ fn sketch_with_normal(id: cadmpeg_ir::design::ids::SketchId, z: f64) -> Sketch {
 /// work axis and one sketch circle in the design. The axis of the last two is
 /// the line through `own.0` cm whose direction has the Z component `own.1`.
 fn named_axis(x: f64, z: f64, identity: u64, curve: Option<u64>, own: (f64, f64)) -> Stated {
+    named_axis_over(1.5, (x, z), (identity, curve), own, None)
+}
+
+/// `named_axis` over `angle` radians. `line` is the sketch line in the XZ plane
+/// from its start to its end, which replaces the circle.
+fn named_axis_over(
+    angle: f64,
+    (x, z): (f64, f64),
+    (identity, curve): (u64, Option<u64>),
+    own: (f64, f64),
+    line: Option<[Point2; 2]>,
+) -> Stated {
     use crate::records::feature::patterns::{DesignCircularPatternAxis, DesignPatternAxisEntity};
     use crate::test_support::origin_types::{component_row, origin_design_types};
+    let unit = |x, y, z| UnitVector3::normalized(Vector3::new(x, y, z)).unwrap();
+    let place = |point| FinitePoint2::new(point).unwrap();
+    let (y_axis, z_axis, planar) = match line {
+        Some([start, end]) => (
+            UnitVector3::Z_AXIS,
+            unit(0.0, -1.0, 0.0),
+            PlanarCurve::Line {
+                start: place(start),
+                end: place(end),
+            },
+        ),
+        None => (
+            unit(0.0, own.1, 0.0),
+            unit(0.0, 0.0, own.1),
+            PlanarCurve::Circle {
+                center: place(Point2::new(own.0 * 10.0, 0.0)),
+                radius: cadmpeg_ir::scalar::PositiveLength::new(6.0).unwrap(),
+            },
+        ),
+    };
+    let frame = FrameValue {
+        origin: FinitePoint3::ZERO,
+        x_axis: UnitVector3::X_AXIS,
+        y_axis,
+        z_axis,
+    };
     let located = |value| Located { value, offset: 0 };
-    let mut scope = circular_with(3, 1.5, Some((false, Vec::new())), false);
+    let mut scope = circular_with(3, angle, Some((false, Vec::new())), false);
     let construction = scope.circular_pattern_construction_mut().unwrap();
     construction.axis_entity = Some(DesignPatternAxisEntity {
         identity: located(identity),
@@ -635,17 +668,14 @@ fn named_axis(x: f64, z: f64, identity: u64, curve: Option<u64>, own: (f64, f64)
         .records
         .design_types
         .push(component_row("f3d:Design/MetaStream.dat", [1]));
-    let (native, mut circle) = super::split_compact_selection::sketch_line(494, 120, "axis");
-    circle.definition = EntityDefinition::Free(PlanarCurve::Circle {
-        center: FinitePoint2::new(Point2::new(own.0 * 10.0, 0.0)).unwrap(),
-        radius: cadmpeg_ir::scalar::PositiveLength::new(6.0).unwrap(),
-    });
+    let (native, mut entity) = super::split_compact_selection::sketch_line(494, 120, "axis");
+    entity.definition = EntityDefinition::Free(planar);
     document.records.sketch_curve_identities.push(native);
     document
         .sketches
         .records
-        .push(sketch_with_normal(circle.sketch.clone(), own.1));
-    document.sketches.entities.push(circle);
+        .push(sketch_in(entity.sketch.clone(), frame));
+    document.sketches.entities.push(entity);
     document.stated()
 }
 
@@ -683,7 +713,7 @@ fn an_axis_selection_picks_the_origin_axis_the_work_axis_or_the_sketch_curve() {
             noted_with(
                 &stated,
                 F3dLossCode::FeatureCircularPatternControlsAssumed,
-                "assumed to point along the stored direction"
+                "another line than the stored one"
             ),
             reversed.is_none()
         );
@@ -694,6 +724,36 @@ fn an_axis_selection_picks_the_origin_axis_the_work_axis_or_the_sketch_curve() {
     // record of the design has identity 700.
     assert!(named_axis(0.0, 2.0, 41, None, along).lost("the selection of the axis"));
     assert!(named_axis(1.0, 1.0, 700, None, along).native("layout"));
+}
+
+/// A work axis or a sketch curve beside the stored line is charged over a full
+/// turn too, where the sense decides no placement.
+#[test]
+fn an_axis_selection_beside_the_stored_line_is_charged_over_a_full_turn() {
+    for selection in [(458, None), (494, Some(120))] {
+        for (own, charged) in [((1.0, 1.0), false), ((2.0, 1.0), true)] {
+            let stated = named_axis_over(std::f64::consts::TAU, (1.0, 1.0), selection, own, None);
+            assert_eq!(
+                noted_with(
+                    &stated,
+                    F3dLossCode::FeatureCircularPatternControlsAssumed,
+                    "another line than the stored one"
+                ),
+                charged
+            );
+        }
+    }
+}
+
+/// A sketch line gives its own direction from its start to its end.
+#[test]
+fn a_sketch_line_gives_the_axis_from_its_start_to_its_end() {
+    let (low, high) = (Point2::new(10.0, 0.0), Point2::new(10.0, 20.0));
+    for (line, reversed) in [([low, high], false), ([high, low], true)] {
+        let stated = named_axis_over(1.5, (1.0, 1.0), (494, Some(120)), (1.0, 1.0), Some(line));
+        assert_eq!(axis(&stated).inputs[0].reversed, Some(reversed));
+        assert!(!stated.noted(F3dLossCode::FeatureCircularPatternControlsAssumed));
+    }
 }
 
 /// A picked face whose axis lies within the linear tolerance of the design from

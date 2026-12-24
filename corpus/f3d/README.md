@@ -727,6 +727,7 @@ Built through the Fusion API in Fusion `2706.1.17` on a `5 mm` plate about the o
 
 | File | Axis | Holes of the pattern (mm) | Volume (mm³) |
 | --- | --- | --- | ---: |
+| `circular_axis_hole_wall.f3d` | Wall of a `10 mm` hole about the origin; the axis of its cylinder is `−Z` | `(30, 0)`, `(21.21, −21.21)`, `(0, −30)` | `31418.81` |
 | `circular_axis_sketch_circle_down.f3d` | Sketch circle about the origin; the normal of its Sketch is `−Z` | `(30, 0)`, `(21.21, −21.21)`, `(0, −30)` | `31811.50` |
 
 #### Suppressed circular instances

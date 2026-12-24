@@ -30,6 +30,8 @@ use crate::loss::F3dLossCode;
 use crate::records::feature::mirror::DesignMirrorConstruction;
 use crate::records::feature::patterns::{
     DesignCircularPatternAxis, DesignCircularPatternConstruction, DesignPathPatternSettings,
+    AXIS_ALONG_LINEAR_EDGE, AXIS_ALONG_SKETCH_LINE, AXIS_ENTITY, AXIS_OF_CIRCULAR_EDGE,
+    AXIS_OF_CIRCULAR_SKETCH_CURVE, AXIS_OF_FACE,
 };
 use crate::records::feature::scope::DesignFeatureKind;
 use crate::records::identity::Located;
@@ -429,7 +431,12 @@ fn axis_input(
     let resolved = picks
         .iter()
         .any(|pick| !matches!(pick.target, PickTarget::Native { .. }));
-    if decides && resolved && relation.is_some() && reversed.is_none() {
+    if agrees == Some(false) && by_identity {
+        source.assume(
+            F3dLossCode::FeatureCircularPatternControlsAssumed,
+            "the axis of the selected entity is another line than the stored one, which is assumed to give the placements (DR-338)",
+        );
+    } else if decides && resolved && relation.is_some() && reversed.is_none() {
         source.assume(
             F3dLossCode::FeatureCircularPatternControlsAssumed,
             "the axis of the selected entity is assumed to point along the stored direction (DR-338)",
@@ -566,7 +573,9 @@ fn circle(
                 Some(AXIS_OF_FACE | AXIS_OF_CIRCULAR_EDGE | AXIS_OF_CIRCULAR_SKETCH_CURVE) => {
                     Some(Relation::AxisOf)
                 }
-                Some(AXIS_ENTITY) => Some(Relation::Coincident),
+                Some(AXIS_ENTITY | AXIS_ALONG_LINEAR_EDGE | AXIS_ALONG_SKETCH_LINE) => {
+                    Some(Relation::Coincident)
+                }
                 _ => None,
             };
             (
