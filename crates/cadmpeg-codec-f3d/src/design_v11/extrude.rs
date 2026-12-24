@@ -508,7 +508,8 @@ enum ProfileKind {
 
 /// What the picks of `profile` are, and the records of the members that this
 /// kind leaves out. Members beside the regions or the curves of a sketch leave
-/// the kind of these as it is. A body face is a closed profile, as a region is.
+/// the kind of these as it is. A body face and a sketch-profile operand whose
+/// regions are not read are closed profiles, as a region is.
 fn profile_kind(profile: &OrderedSelection, source: &Source<'_>) -> (ProfileKind, Vec<u32>) {
     let Picks::Named(picks) = &profile.picks else {
         return (ProfileKind::Other, Vec::new());
@@ -516,10 +517,12 @@ fn profile_kind(profile: &OrderedSelection, source: &Source<'_>) -> (ProfileKind
     let picks = picks.as_slice();
     let region = |pick: &&Picked| matches!(pick.target, PickTarget::SketchRegion { .. });
     if picks.iter().any(|pick| region(&pick)) {
+        let operands = sketch_operands(source.scope);
         let left_out = picks
             .iter()
             .filter(|pick| !region(pick))
             .filter_map(member_record)
+            .filter(|record| !operands.contains(record))
             .filter(|record| source.read.face(source.scope, *record).is_none())
             .collect();
         return (ProfileKind::Regions, left_out);

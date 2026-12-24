@@ -315,6 +315,7 @@ pub(crate) struct OperandSources<'a> {
     pub(crate) groups: &'a [DesignConstructionOperandGroup],
     /// The Face source carriers, whose source pairs hold sketch-profile operands.
     pub(crate) faces: &'a [DesignFaceSourceGroup],
+    pub(crate) face_operands: &'a [DesignFaceOperand],
     /// The profile that the profile binder resolved for each Loft section and
     /// Face source operand, by stream and operand record index.
     pub(crate) profiles: &'a HashMap<(String, u32), PlanarProfileRef>,
@@ -521,7 +522,7 @@ pub(crate) fn bind_operand_regions(
             }));
         }
         if !separate.is_empty() {
-            let others = other_profile_members(scope, separate, sources.groups);
+            let others = other_profile_members(scope, separate, sources);
             losses.extend(separate_profile_losses(
                 scope.record_index,
                 separate,
@@ -563,14 +564,15 @@ pub(crate) fn bind_operand_regions(
 }
 
 /// The number of members of the profile groups of `scope` that are neither one
-/// of `operands` nor a group.
+/// of `operands`, nor a face operand, nor a group.
 fn other_profile_members(
     scope: &DesignParameterScope,
     operands: &[DesignSketchProfileOperand],
-    groups: &[DesignConstructionOperandGroup],
+    sources: &OperandSources<'_>,
 ) -> usize {
     let stream = native_stream(&scope.id);
-    let held = groups
+    let held = sources
+        .groups
         .iter()
         .filter(|group| {
             group.scope_record_index == scope.record_index && native_stream(&group.id) == stream
@@ -583,6 +585,11 @@ fn other_profile_members(
             !operands
                 .iter()
                 .any(|operand| operand.record_index == member.value)
+                && !sources.face_operands.iter().any(|face| {
+                    face.scope_record_index == scope.record_index
+                        && face.record_index() == member.value
+                        && native_stream(&face.id) == stream
+                })
                 && !held.iter().any(|group| group.record_index == member.value)
         })
         .count()
@@ -590,7 +597,7 @@ fn other_profile_members(
 
 /// The losses of the Extrude scope at `scope`, whose `operands` name several
 /// sketches. `bound` holds the regions that are read, and `others` counts the
-/// further members of the profile.
+/// further members of the profile that are no face operands.
 fn separate_profile_losses(
     scope: u32,
     operands: &[DesignSketchProfileOperand],
@@ -620,7 +627,7 @@ fn separate_profile_losses(
     }
     if others > 0 {
         losses.push(F3dLossCode::FeatureExtrudeProfileGroupNative.note(format!(
-            "The profile of Extrude scope record {scope} states {others} further member(s) beside its {listed} Sketch-profile operands, each as a pick of its own; how the Extrude combines them with the Sketch regions is not resolved (DR-165)."
+            "The profile of Extrude scope record {scope} states {others} member(s) that are neither Sketch-profile operands nor face recipes, each as a pick of its own; how the Extrude combines them with the Sketch regions is not resolved (DR-165)."
         )));
     }
     losses

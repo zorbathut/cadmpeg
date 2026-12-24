@@ -172,6 +172,7 @@ fn planar_profile_regions_resolve_by_persistent_curve_members() {
             &crate::history::swept_selections::OperandSources {
                 groups: &[],
                 faces: &[],
+                face_operands: &[],
                 profiles: &std::collections::HashMap::new(),
                 loft_sections: &std::collections::HashMap::new(),
                 placements: &placements,
@@ -237,6 +238,7 @@ fn planar_profile_regions_resolve_by_persistent_curve_members() {
         &crate::history::swept_selections::OperandSources {
             groups: &[],
             faces: &[],
+            face_operands: &[],
             profiles: &std::collections::HashMap::new(),
             loft_sections: &std::collections::HashMap::new(),
             placements: &placements,
@@ -467,6 +469,7 @@ fn assert_trimmed_square_region(scope_index: usize, bind: ScopeProfileBinder, fe
             &crate::history::swept_selections::OperandSources {
                 groups: &[],
                 faces: &[],
+                face_operands: &[],
                 profiles: &bound.profiles,
                 loft_sections: &bound.loft_sections,
                 placements: &placements,

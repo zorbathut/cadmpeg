@@ -108,3 +108,39 @@ fn an_unread_operand_beside_the_regions_of_another_sketch_is_a_part_of_its_sketc
     let within = Some(NativeOwner::Sketch(second));
     assert_eq!(unread.target, PickTarget::Native { within });
 }
+
+/// An operand whose regions are not read selects closed profiles, so the wall
+/// location is read for it. A member of another form is not known to be one.
+#[test]
+fn an_unread_operand_is_a_closed_profile_for_the_side_of_the_wall() {
+    use crate::records::feature::extrude::DesignExtrudeWall;
+    use DesignExtrudeWallLocation::Side1;
+    for (members, assumed) in [(&[101, 102][..], false), (&[101, 102, 141], true)] {
+        let (mut document, _) = separate(&[(100, members)], &[101]);
+        let side = |owner| DesignExtrudeWall {
+            location: Side1,
+            location_offset: 0,
+            owner,
+        };
+        let stored = document.records.design_parameter_scopes[0].extrude_mut();
+        stored.unwrap().extrude_walls = Some(DesignExtrudeWalls {
+            thin: true,
+            thin_offset: 0,
+            sides: [side(Some(20)), side(None)],
+        });
+        let stated = wall(document, "Side1WallThickness", 20, 1.0).stated();
+        let Some(BodyForm::Thin(thin)) = body(&stated) else {
+            panic!("expected a thin wall, got {:?}", body(&stated))
+        };
+        assert_eq!(
+            thin.thickness,
+            Thickness::OneSide {
+                value: Some(parameter(1)),
+                side: Some(WallSide::Inside),
+            }
+        );
+        let code = F3dLossCode::FeatureExtrudeProfileMemberAssumed;
+        assert_eq!(stated.noted(code), assumed);
+        assert_eq!(noted_with(&stated, code, "[141]"), assumed);
+    }
+}

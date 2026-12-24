@@ -1822,6 +1822,7 @@ pub(super) fn decode(inputs: &DesignInputs<'_>) -> Result<DesignOutputs, CodecEr
         &crate::history::swept_selections::OperandSources {
             groups: &design.design_construction_operand_groups,
             faces: &design.design_face_source_groups,
+            face_operands: &design.design_face_operands,
             profiles: &bound_profiles,
             loft_sections: &bound_loft_sections,
             placements: &design.design_sketch_placements,
