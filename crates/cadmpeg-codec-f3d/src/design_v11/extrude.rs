@@ -117,6 +117,8 @@ struct Extent {
     sides: Sides,
     /// The side whose limit ends the span.
     last: usize,
+    /// The sides that end at a body.
+    at_body: [bool; 2],
 }
 
 pub(super) fn extrude(
@@ -142,6 +144,7 @@ pub(super) fn extrude(
         mut span,
         sides,
         last,
+        at_body,
     } = extent(
         prologue,
         &measures,
@@ -186,7 +189,7 @@ pub(super) fn extrude(
         }
     }
     unused(prologue, &measures, &faces, source);
-    at_target::state(stored, last, &mut span, &faces, source, losses);
+    at_target::state(stored, last, at_body, &mut span, &faces, source, losses);
     if let Some(Span::Between { start, end }) = &span {
         if [start, end]
             .iter()
@@ -801,6 +804,7 @@ fn extent(
         } => side,
         _ => 0,
     };
+    let mut at_body = [false; 2];
     let (span, sides) = match extent {
         StoredExtent::Unread => (None, Sides::One),
         StoredExtent::Symmetric {
@@ -832,6 +836,7 @@ fn extent(
                 StoredEnd::Origin => Limit::AtOrigin,
                 StoredEnd::Distance { number, sign, .. } => amount(number, sign, source),
                 StoredEnd::Target { group, side } => {
+                    at_body[side] = at_target::names_a_body(group, source);
                     let offset = measures.offsets[side].as_ref();
                     let sense = Sense { sign, settled };
                     to_group(group, (side, offset), sense, native_options, source, losses)
@@ -859,6 +864,7 @@ fn extent(
         span,
         sides,
         last,
+        at_body,
     }
 }
 
