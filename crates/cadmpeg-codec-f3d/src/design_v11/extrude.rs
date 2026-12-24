@@ -3,6 +3,7 @@
 
 mod at_target;
 pub(super) mod chain;
+mod opposed_normal;
 mod other_component;
 mod target_side;
 
@@ -268,6 +269,7 @@ pub(super) fn extrude(
         source,
         losses,
     );
+    let reversed = opposed_normal::direction(stored, prologue, reversed, source, losses);
     if reversed.is_none() {
         source.unstated("the direction");
     }

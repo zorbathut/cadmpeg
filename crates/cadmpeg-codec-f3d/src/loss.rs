@@ -1117,6 +1117,12 @@ pub(crate) enum F3dLossCode {
     /// that does not face along the travel along the normal of the plane, or
     /// states no travel direction for a start offset.
     FeatureExtrudeStartOffsetDirectionAssumed,
+    /// An Extrude whose stored profile normal is opposite to its Sketch runs to
+    /// the side of its stored caps, against its signed distance (DR-4697).
+    FeatureExtrudeDirectionByCapsAssumed,
+    /// An Extrude whose stored profile normal is opposite to its Sketch, and
+    /// whose caps decide no side, is read along the Sketch (DR-4697).
+    FeatureExtrudeOpposedNormalAssumed,
     /// An Extrude reads the offset of a target plane that does not face along the
     /// profile normal along the normal of the plane, or states the offset of a
     /// target that is not known to lie ahead of its start.
@@ -2453,6 +2459,10 @@ impl F3dLossCode {
             Self::FeatureExtrudeStartOffsetDirectionAssumed => {
                 "feature.extrude-start-offset-direction-assumed"
             }
+            Self::FeatureExtrudeDirectionByCapsAssumed => {
+                "feature.extrude-direction-by-caps-assumed"
+            }
+            Self::FeatureExtrudeOpposedNormalAssumed => "feature.extrude-opposed-normal-assumed",
             Self::FeatureExtrudeTargetOffsetAssumed => "feature.extrude-target-offset-assumed",
             Self::FeatureExtrudeTargetDirectionAssumed => {
                 "feature.extrude-target-direction-assumed"
@@ -3455,6 +3465,8 @@ impl F3dLossCode {
             | Self::FeatureExtrudeOpaqueDistanceWordAssumed
             | Self::FeatureExtrudeStartFaceAbsentAssumed
             | Self::FeatureExtrudeStartOffsetDirectionAssumed
+            | Self::FeatureExtrudeDirectionByCapsAssumed
+            | Self::FeatureExtrudeOpposedNormalAssumed
             | Self::FeatureExtrudeTargetOffsetAssumed
             | Self::FeatureExtrudeTargetDirectionAssumed
             | Self::FeatureExtrudeZeroSideTaperIgnored
@@ -4180,6 +4192,8 @@ impl F3dLossCode {
             | Self::FeatureExtrudeOpaqueDistanceWordAssumed
             | Self::FeatureExtrudeStartFaceAbsentAssumed
             | Self::FeatureExtrudeStartOffsetDirectionAssumed
+            | Self::FeatureExtrudeDirectionByCapsAssumed
+            | Self::FeatureExtrudeOpposedNormalAssumed
             | Self::FeatureExtrudeTargetOffsetAssumed
             | Self::FeatureExtrudeTargetDirectionAssumed
             | Self::FeatureExtrudeZeroSideTaperIgnored
@@ -5128,6 +5142,8 @@ mod tests {
                 "feature.extrude-opaque-distance-word-assumed",
                 "feature.extrude-start-face-absent-assumed",
                 "feature.extrude-start-offset-direction-assumed",
+                "feature.extrude-direction-by-caps-assumed",
+                "feature.extrude-opposed-normal-assumed",
                 "feature.extrude-target-offset-assumed",
                 "feature.extrude-target-direction-assumed",
                 "feature.extrude-zero-side-taper-ignored",

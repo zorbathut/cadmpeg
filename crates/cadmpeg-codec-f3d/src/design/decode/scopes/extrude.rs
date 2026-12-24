@@ -5,6 +5,7 @@ use cadmpeg_core::decode::u64_from_index;
 
 mod compact_through_all;
 pub(crate) mod legacy_tail;
+pub(crate) mod pick_normal;
 pub(crate) mod place_words;
 pub(crate) mod side_controls;
 pub(crate) mod specified_color;

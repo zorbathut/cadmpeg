@@ -2902,6 +2902,34 @@ impl<'a> Read<'a> {
         sketch.product_owner == plane.product_owner
     }
 
+    /// Whether the sketch that holds the profile of `scope` is known to belong
+    /// to the component of `scope`: both name the same owner, or an owner is
+    /// not stated in a document of one component.
+    pub(super) fn profile_in_own_component(&self, scope: &'a DesignParameterScope) -> bool {
+        let sketch = self
+            .profile_placement(scope)
+            .and_then(|placement| self.scope(scope, placement.scope_record_index?));
+        let owner = sketch.and_then(|sketch| sketch.product_owner.as_ref());
+        match (owner, scope.product_owner.as_ref()) {
+            (Some(sketch), Some(extrude)) => sketch == extrude,
+            _ => self.has_one_component(scope),
+        }
+    }
+
+    /// Whether the document of `scope` has one component.
+    fn has_one_component(&self, scope: &DesignParameterScope) -> bool {
+        let stream = native_stream(&scope.id);
+        let mut components = self
+            .index
+            .records
+            .design_component_naming_spaces
+            .iter()
+            .filter(|space| native_stream(&space.id) == stream)
+            .map(|space| space.component_record_index);
+        let first = components.next();
+        self.scope.spanned.len() == 1 && components.all(|component| Some(component) == first)
+    }
+
     fn profile_placement(
         &self,
         scope: &'a DesignParameterScope,
