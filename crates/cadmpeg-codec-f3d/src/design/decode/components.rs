@@ -1651,6 +1651,15 @@ pub(crate) struct StreamComponents {
 }
 
 impl StreamComponents {
+    /// The definition of the root component: the one that the root instance
+    /// places, or the only one of a stream whose root instance names none.
+    pub(crate) fn root_definition(&self) -> Option<&ComponentDefinition> {
+        match self.root_component {
+            Some(record) => self.roots.get(&record),
+            None => self.roots.values().next().filter(|_| self.roots.len() == 1),
+        }
+    }
+
     pub(crate) fn cluster_owner(&self, entity: u64) -> Option<&ComponentDefinition> {
         let start = self
             .root_entities

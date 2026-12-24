@@ -2746,7 +2746,9 @@ mod tests {
 
     #[test]
     fn a_consuming_scope_removes_a_hidden_uncontained_pair_from_a_bound_cluster() {
-        use crate::design::decode::body_consumers::{COMBINE_TYPE_GUID, REMOVE_BODY_TYPE_GUID};
+        use crate::design::decode::body_consumers::{
+            COMBINE_TYPE_GUID, MESH_TESSELLATE_TYPE_GUID, REMOVE_BODY_TYPE_GUID,
+        };
         use crate::test_support::component_body_fixture::{
             BodyConsumer, HistoryOnlyContainer as Container, BODY_CONSUMER_SCOPE,
         };
@@ -2765,6 +2767,13 @@ mod tests {
                 Container::Lists(&[]),
                 None,
                 Some(consumer(REMOVE_BODY_TYPE_GUID)),
+                true,
+            ),
+            (
+                true,
+                Container::Lists(&[]),
+                None,
+                Some(consumer(MESH_TESSELLATE_TYPE_GUID)),
                 true,
             ),
             (
