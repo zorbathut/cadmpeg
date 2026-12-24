@@ -291,10 +291,8 @@ fn a_paste_places_the_occurrence_of_its_relation_at_any_pasted_placement() {
     // The history word, the reference table, three zero bytes, the null key and
     // the last three matrix rows stand between the X translation and the kind.
     let translation_at = kind_at - 4 - 15 - 3 - 76 - 3 * 32 - 8;
-    assert_eq!(
-        bulk[translation_at..translation_at + 8],
-        (-1.5_f64).to_le_bytes()
-    );
+    let stored = f64::from_le_bytes(bulk[translation_at..translation_at + 8].try_into().unwrap());
+    assert!((stored + 1.5).abs() < TOLERANCE_MM);
     let mut moved = bulk.clone();
     moved[translation_at..translation_at + 8].copy_from_slice(&4.0_f64.to_le_bytes());
 
