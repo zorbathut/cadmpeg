@@ -36,7 +36,7 @@ use cadmpeg_ir::units::FinitePoint3;
 
 use super::body::{input, names_bodies, output, Source, MM_PER_CM, TARGET_BODIES};
 use super::pattern::has_role;
-use super::read::{sketch_operands, ProfileFrame};
+use super::read::{sketch_operands, ProfileFrame, Read};
 use crate::design::decode::body_consumers::EXTRUDE_TYPE_GUID;
 use crate::design::decode::meta::bulk_stream_types;
 use crate::design::decode::scopes::extrude::walls::stores_wall_block;

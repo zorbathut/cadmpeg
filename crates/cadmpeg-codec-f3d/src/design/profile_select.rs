@@ -1581,8 +1581,8 @@ fn bind_one_extrude_profile_selection_indexed(
                     break 'feature_edit;
                 }
                 if unresolved_region_operand.is_some() {
-                    if let Some(native) = native_group_id {
-                        *profile = ProfileRef::Planar(PlanarProfileRef::Native(native));
+                    if let Some(native) = &native_group_id {
+                        *profile = ProfileRef::Planar(PlanarProfileRef::Native(native.clone()));
                     } else {
                         *profile = ProfileRef::Planar(
                             PlanarProfileRef::sketch_selection(
