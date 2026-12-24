@@ -1952,7 +1952,8 @@ fn typed_plain_entry<'a>(
 
 /// The ordinary result-body form whose local references all use the 51-byte
 /// inline-typed spelling: `N` body entries and `N` passive-reference entries
-/// with members, the expanded count, `N` repeated passive references, the
+/// with members, in either order, the count with its flag, `N` references that
+/// repeat the passive run and so tell the two runs apart, the
 /// result-run flag, the typed metadata reference, `u32 N`, and `N` typed
 /// result references.
 fn exact_typed_result_bodies(
@@ -1985,36 +1986,58 @@ fn exact_typed_result_bodies(
     }
     let body_count = combined / 2;
     let mut cursor = start + result_body::LEN;
-    let mut entities = Vec::new();
+    let mut first_run = Vec::new();
     for _ in 0..body_count {
-        entities.push(typed_body_run_entry(bytes, &mut cursor)?);
+        first_run.push(typed_body_run_entry(bytes, &mut cursor)?);
     }
-    let mut references = Vec::new();
+    let mut second_run = Vec::new();
     for _ in 0..body_count {
-        let entry = typed_body_run_entry(bytes, &mut cursor)?;
-        references.push(DesignBaseFeatureEntry {
-            value: u32::try_from(entry.value).ok()?,
-            offset: entry.offset,
-            field: entry.field,
-        });
+        second_run.push(typed_body_run_entry(bytes, &mut cursor)?);
     }
-    if bytes.get(cursor) != Some(&1)
-        || bytes.get(cursor + 1..cursor + 7)? != [0; 6]
-        || usize::try_from(View::u32_le_at(bytes, cursor + 7)?).ok()? != body_count
+    if bytes.get(cursor + compact_count::COUNT_MARKER) != Some(&1)
+        || bytes.get(cursor + compact_count::ZERO_RUN_5..cursor + compact_count::REPEAT_MARKER)?
+            != [0; 5]
+        || usize::try_from(View::u32_le_at(bytes, cursor + compact_count::BODY_COUNT)?).ok()?
+            != body_count
     {
         return None;
     }
-    cursor += 11;
-    let mut repeated_fields = Vec::new();
-    for reference in &references {
+    let null_reference_flag_offset = match bytes.get(cursor + compact_count::REPEAT_MARKER)? {
+        0 => None,
+        1 => Some(u64::try_from(cursor + compact_count::REPEAT_MARKER).ok()?),
+        _ => return None,
+    };
+    cursor += compact_count::LEN;
+    let mut repeated_run = Vec::new();
+    for _ in 0..body_count {
         let (repeated, guid) = typed_plain_entry(bytes, &mut cursor)?;
-        if repeated.value != reference.value
-            || !guid.eq_ignore_ascii_case(crate::records::presentation::BODY_PRESENTATION_TYPE_GUID)
-        {
+        if !guid.eq_ignore_ascii_case(crate::records::presentation::BODY_PRESENTATION_TYPE_GUID) {
             return None;
         }
-        repeated_fields.push(repeated.field);
+        repeated_run.push(repeated);
     }
+    let is_repeated = |run: &[DesignBaseFeatureEntry<u64>]| {
+        run.iter()
+            .map(|entry| entry.value)
+            .eq(repeated_run.iter().map(|entry| u64::from(entry.value)))
+    };
+    let (entities, passive) = if is_repeated(&second_run) {
+        (first_run, second_run)
+    } else if is_repeated(&first_run) {
+        (second_run, first_run)
+    } else {
+        return None;
+    };
+    let references = passive
+        .into_iter()
+        .map(|entry| {
+            Some(DesignBaseFeatureEntry {
+                value: u32::try_from(entry.value).ok()?,
+                offset: entry.offset,
+                field: entry.field,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
     let result_run_flag = *bytes.get(cursor)?;
     if result_run_flag > 1 {
         return None;
@@ -2036,7 +2059,7 @@ fn exact_typed_result_bodies(
     }
     cursor += 4;
     let mut rows = Vec::new();
-    for ((entity, reference), field) in entities.into_iter().zip(references).zip(repeated_fields) {
+    for ((entity, reference), repeated) in entities.into_iter().zip(references).zip(repeated_run) {
         let (result, _) = typed_plain_entry(bytes, &mut cursor)?;
         rows.push((
             DesignBaseFeatureResultBody {
@@ -2044,7 +2067,7 @@ fn exact_typed_result_bodies(
                 reference,
                 result,
             },
-            field,
+            repeated.field,
         ));
     }
     let uuid_offset = usize::try_from(
@@ -2064,7 +2087,7 @@ fn exact_typed_result_bodies(
     let first = rows.next()?;
     Some((
         DesignBaseFeatureConstruction::ResultBodies {
-            null_reference_flag_offset: None,
+            null_reference_flag_offset,
             repeats_body_suffixes: false,
             bodies: DesignBaseFeatureResults::WithRepeatedFields {
                 first,
