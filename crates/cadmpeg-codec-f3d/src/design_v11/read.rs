@@ -1925,9 +1925,17 @@ impl<'a> Read<'a> {
         self.sketch_entity(&curve.id)
     }
 
+    /// The one unit normal of the stored planes of the spatial sketches that
+    /// hold the curves `picks`.
+    pub(super) fn spatial_curves_normal(&self, picks: &[Picked]) -> Option<UnitVector3> {
+        let mut normals = picks.iter().map(|pick| self.spatial_curve_normal(pick));
+        let normal = normals.next()??;
+        normals.all(|other| other == Some(normal)).then_some(normal)
+    }
+
     /// The unit normal of the stored plane of the spatial sketch that holds the
     /// curve `pick`.
-    pub(super) fn spatial_curve_normal(&self, pick: &Picked) -> Option<UnitVector3> {
+    fn spatial_curve_normal(&self, pick: &Picked) -> Option<UnitVector3> {
         let PickTarget::SpatialSketchEntity(entity) = &pick.target else {
             return None;
         };
@@ -2843,8 +2851,8 @@ impl<'a> Read<'a> {
         if let [group] = groups.as_slice() {
             return self.profile(scope, group, operand);
         }
-        if operand.is_some() {
-            return None;
+        if let Some(profile) = operand {
+            return self.within_spatial_sketch(scope, profile);
         }
         let picks = match scope.extrude_native_profiles() {
             Some(profiles) => {
@@ -3206,7 +3214,12 @@ impl<'a> Read<'a> {
                         return Some(selection);
                     }
                 }
-                self.group_selection(scope, group)
+                operand
+                    .filter(|profile| {
+                        matches!(group.members(), [member] if member.value == profile.record_index)
+                    })
+                    .and_then(|profile| self.within_spatial_sketch(scope, profile))
+                    .or_else(|| self.group_selection(scope, group))
             }
         }
     }
@@ -3280,6 +3293,25 @@ impl<'a> Read<'a> {
             self.sketch_entity(&text.id)
                 .ok_or("whose stored orientation or style no neutral Sketch entity states"),
         )
+    }
+
+    /// A native pick of `profile`, where it selects a part of a spatial sketch.
+    fn within_spatial_sketch<O: MemberOrder>(
+        &self,
+        scope: &'a DesignParameterScope,
+        profile: &DesignSketchProfileOperand,
+    ) -> Option<Selection<O>> {
+        let within = self
+            .within(native_stream(&scope.id)?, profile.entity_id.suffix())
+            .filter(|target| {
+                matches!(
+                    target,
+                    PickTarget::Native {
+                        within: Some(NativeOwner::SpatialSketch(_)),
+                    }
+                )
+            })?;
+        selections::selection(vec![named(within, profile.record_index)]).ok()
     }
 
     pub(super) fn sketch_profile<O: MemberOrder>(

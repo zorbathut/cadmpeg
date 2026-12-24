@@ -1967,6 +1967,7 @@ pub(in crate::design_v11) mod profile_place;
 mod separate_sketches;
 mod side_controls;
 mod sketch_operands;
+mod spatial_profile;
 mod symmetric_measure;
 mod tapered_through_all;
 mod target_place;
