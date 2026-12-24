@@ -16,9 +16,7 @@ use cadmpeg_ir::math::Point2;
 use cadmpeg_ir::scalar::{Angle, Length, PositiveLength};
 use cadmpeg_ir::units::FinitePoint2;
 
-use super::{
-    entity, group, path_document, path_pattern, path_settings, Document, Stated, STREAM,
-};
+use super::{entity, group, path_document, path_pattern, path_settings, Document, Stated, STREAM};
 use crate::loss::F3dLossCode;
 use crate::records::identity::Located;
 use crate::records::sketch_geometry::SketchCurveIdentity;
