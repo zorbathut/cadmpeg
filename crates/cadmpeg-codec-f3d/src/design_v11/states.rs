@@ -1106,13 +1106,81 @@ fn linking_items<'t>(
     linking
 }
 
+/// The one of the item `item` of `stream` and the features that `linking` gives
+/// it that holds the linked scope `record`, a part of the item: the last one
+/// that changes the history of the scope from a state below that of the scope,
+/// or the first one that changes this history. The item holds a scope whose
+/// history none of them changes, and each scope where it stores no state.
+fn part_holder(
+    tails: &Tails<'_>,
+    linking: &HashMap<(&str, u64), u64>,
+    histories: &[History<'_>],
+    (stream, item): (&str, u64),
+    record: u64,
+) -> u64 {
+    let step = |record: u64| {
+        let tail = tails.get(&(stream, record))?;
+        match bind(histories, tail, tail.state?) {
+            Kind::Bound {
+                history,
+                state,
+                previous,
+            } => Some((history, state, previous)),
+            _ => None,
+        }
+    };
+    let (Some(own), Some((history, state, _))) = (step(item), step(record)) else {
+        return item;
+    };
+    let steps = tails
+        .get(&(stream, item))
+        .map_or(&[][..], |tail| tail.linked)
+        .iter()
+        .map(|linked| u64::from(*linked))
+        .filter(|linked| linking.get(&(stream, *linked)) == Some(&item))
+        .filter_map(|linked| Some((step(linked)?, linked)))
+        .chain([(own, item)])
+        .filter(|((changed, ..), _)| *changed == history)
+        .map(|((_, after, first), holder)| (after, first, holder))
+        .collect::<Vec<_>>();
+    steps
+        .iter()
+        .filter(|(_, first, _)| *first < Some(state))
+        .max()
+        .or_else(|| steps.iter().min())
+        .map_or(item, |(.., holder)| *holder)
+}
+
+/// The one of the `items` that holds each scope that the document links to an
+/// item and that is none of them ([`part_holder`]).
+fn part_items<'t>(
+    tails: &Tails<'t>,
+    items: &FastSet<(&'t str, u64)>,
+    linking: &HashMap<(&'t str, u64), u64>,
+    histories: &[History<'_>],
+) -> HashMap<(&'t str, u64), u64> {
+    let mut parts = HashMap::new();
+    for &(stream, item) in items {
+        let linked = tails
+            .get(&(stream, item))
+            .map_or(&[][..], |tail| tail.linked);
+        for &record in linked {
+            let record = u64::from(record);
+            if !items.contains(&(stream, record)) {
+                let holder = part_holder(tails, linking, histories, (stream, item), record);
+                parts.insert((stream, record), holder);
+            }
+        }
+    }
+    parts
+}
+
 /// The state of each scope that the document links to the item `entry`,
 /// which is none of the `items` of the timeline, and that changes its
 /// history, by record, or why they are not placed: one of those states does
 /// not lie in one of `histories`, or the item takes none. Where `linking`
-/// gives other items that the document links to the same item, a scope belongs
-/// to the last of them that changes its history, unless the item changes that
-/// history or stores no state. A state that the step of `entry` holds, as the step
+/// gives other items that the document links to the same item, one of them can
+/// hold a scope ([`part_holder`]). A state that the step of `entry` holds, as the step
 /// of a hole holds that of its thread, is none of its own.
 fn linked(
     tails: &Tails<'_>,
@@ -1134,26 +1202,6 @@ fn linked(
     let scopes = tails
         .get(&(entry.stream, item))
         .map_or(&[][..], |tail| tail.linked);
-    let history_of = |record: u64| {
-        let tail = tails.get(&(entry.stream, record))?;
-        match bind(histories, tail, tail.state?) {
-            Kind::Bound { history, .. } => Some(history),
-            _ => None,
-        }
-    };
-    let changed = history_of(item);
-    let holder = |history: usize| {
-        scopes
-            .iter()
-            .rev()
-            .map(|record| u64::from(*record))
-            .filter(|_| changed.is_some_and(|changed| changed != history))
-            .find(|record| {
-                linking.get(&(entry.stream, *record)) == Some(&item)
-                    && history_of(*record) == Some(history)
-            })
-            .unwrap_or(item)
-    };
     let mut out = Vec::new();
     for &record in scopes {
         let key = (entry.stream, u64::from(record));
@@ -1176,7 +1224,9 @@ fn linked(
                 previous: Some(previous),
                 ..
             } if previous == state => {}
-            Kind::Bound { history, .. } if holder(history) != entry.record => {}
+            Kind::Bound { .. }
+                if part_holder(tails, linking, histories, (entry.stream, item), key.1)
+                    != entry.record => {}
             Kind::Bound { history, state, .. }
                 if matches!(
                     entry.kind,
@@ -2086,7 +2136,8 @@ fn design_null_keys(
 /// index, the histories that share a body with it: an item of `entries` whose
 /// state lies in one consumes a body of the other, or one entity suffix
 /// occurs in the body maps of both. `prefix` is that of the document of the
-/// scope.
+/// scope. A scope of `parts` with no entry of its own consumes for the item
+/// that holds it.
 ///
 /// The cluster peers of a body-map pair give its body an owner from the
 /// current state and join no states, so they link no histories.
@@ -2095,6 +2146,7 @@ fn history_links(
     prefix: &str,
     names: &[&str],
     entries: &[Entry<'_>],
+    parts: &HashMap<(&str, u64), u64>,
 ) -> Vec<BTreeSet<usize>> {
     let mut items = HashMap::<_, BTreeSet<usize>>::new();
     for entry in entries {
@@ -2128,7 +2180,10 @@ fn history_links(
             .or_insert(history);
         link(first, history);
         for &consumer in &binding.consumers {
-            for &found in items.get(&(stream, consumer)).into_iter().flatten() {
+            let changed = items
+                .get(&(stream, consumer))
+                .or_else(|| items.get(&(stream, *parts.get(&(stream, consumer))?)));
+            for &found in changed.into_iter().flatten() {
                 link(found, history);
             }
         }
@@ -3392,7 +3447,8 @@ impl<'r> Reader<'r, '_> {
         let inferred = resolve(&mut entries, &heads, &histories);
         mark_current(&mut entries, &heads, &others, end);
         let owners = history_owners(&held, &current);
-        let mut consumed = self.consumed(&histories, &owners, &current);
+        let part_items = part_items(self.tails, &items, &linking, &histories);
+        let mut consumed = self.consumed(&histories, &owners, &part_items, &current);
         mark_removals(
             &mut entries,
             &heads,
@@ -3413,7 +3469,7 @@ impl<'r> Reader<'r, '_> {
         for (consumed, null_keys) in consumed.iter_mut().zip(null_keys) {
             consumed.null_keys = null_keys;
         }
-        let links = history_links(self.bindings, &prefix, &blobs, &entries);
+        let links = history_links(self.bindings, &prefix, &blobs, &entries, &part_items);
         let (
             Plan {
                 planned,
@@ -3682,13 +3738,15 @@ impl<'r> Reader<'r, '_> {
     /// The consumed bodies of the head of each of `histories`: the
     /// history-only bodies of the root document's body maps that name its
     /// blob, with their owners in `current`, where `owners` holds the one
-    /// owner of the current bodies of each history. The model states a root
+    /// owner of the current bodies of each history. A scope of `parts` consumes
+    /// at the item that holds it. The model states a root
     /// component that holds no current body as the root definition of the
     /// scope, which then owns the bodies of that component.
     fn consumed(
         &self,
         histories: &[History<'_>],
         owners: &[Option<ProductDefinitionId>],
+        parts: &HashMap<(&str, u64), u64>,
         current: &ResolvedStateView<'_>,
     ) -> Vec<Consumed> {
         let mut out = histories
@@ -3750,10 +3808,12 @@ impl<'r> Reader<'r, '_> {
                     .or_default()
                     .extend(scopes.map(|scope| (stream.to_owned(), *scope)));
             }
-            let listed = binding
-                .consumers
-                .iter()
-                .filter_map(|consumer| positions.get(&(stream, *consumer)).copied());
+            let listed = binding.consumers.iter().filter_map(|consumer| {
+                positions
+                    .get(&(stream, *consumer))
+                    .or_else(|| positions.get(&(stream, *parts.get(&(stream, *consumer))?)))
+                    .copied()
+            });
             out[at].nodes.extend(
                 listed
                     .clone()
