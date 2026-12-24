@@ -1827,7 +1827,7 @@ pub(super) fn decode(inputs: &DesignInputs<'_>) -> Result<DesignOutputs, CodecEr
         &crate::history::extrude_target::other_component::Inputs {
             sketches: &sketches.planar,
             groups: &design.design_construction_operand_groups,
-            places: &limit_places,
+            places: &group_places.limits,
             withdrawn: &withdrawn,
             naming_spaces: &prereqs.design_component_naming_spaces,
             scopes: &design.design_parameter_scopes,
@@ -1869,7 +1869,7 @@ pub(super) fn decode(inputs: &DesignInputs<'_>) -> Result<DesignOutputs, CodecEr
         },
     );
     selected.drop_faces(|group| {
-        crate::history::extrude_target::other_component::is_elsewhere(group, &limit_places)
+        crate::history::extrude_target::other_component::is_elsewhere(group, &group_places.limits)
     });
     losses.extend(
         crate::design::decode::operands::sketch_profiles::sketchless_profile_selection_losses(
@@ -1911,6 +1911,11 @@ pub(super) fn decode(inputs: &DesignInputs<'_>) -> Result<DesignOutputs, CodecEr
     crate::history::extrude_target::opposed_normal::state(
         &mut design.design_parameter_scopes,
         opposed_normals,
+    );
+    crate::design::decode::operands::limit_places::state_profiles(
+        &mut design.design_parameter_scopes,
+        &design.design_construction_operand_groups,
+        group_places.profiles,
     );
     losses.extend(mesh_records.losses);
     let mut sources = mesh_records

@@ -6,6 +6,7 @@ mod at_target;
 mod chain;
 mod opposed_normal;
 mod other_component;
+mod profile_place;
 mod target_side;
 
 use cadmpeg_ir::design::construction::{
@@ -134,7 +135,8 @@ pub(super) fn extrude(
             NativeOption::Integer(Dimension::Literal(1)),
         );
     }
-    let profile = profile(source);
+    let mut profile = profile(source);
+    profile_place::state(&mut profile, &mut native_options, source);
     let Extent {
         reversed,
         mut span,

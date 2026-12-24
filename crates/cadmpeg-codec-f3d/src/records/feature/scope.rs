@@ -28,6 +28,7 @@ use super::direct_face::{
 use super::emboss::DesignEmbossConstruction;
 use super::extrude::limit_face::DesignExtrudeLimitFace;
 use super::extrude::opposed_normal::DesignExtrudeOpposedNormal;
+use super::extrude::profile_places::DesignProfilePlaces;
 use super::extrude::{
     DesignExtrudeOperation, DesignExtrudePrologue, DesignExtrudeSideControls,
     DesignExtrudeTargetWords, DesignExtrudeWalls,
@@ -2334,6 +2335,7 @@ fn extrude_scope_is_absent(extrude: Option<&DesignExtrudeScope>) -> bool {
                 && extrude.join_consumed_bodies.is_none()
                 && extrude.extrude_limit_faces.is_empty()
                 && extrude.extrude_opposed_normal.is_none()
+                && extrude.extrude_profile_places.is_empty()
         }
     }
 }
@@ -2436,6 +2438,9 @@ pub(crate) struct DesignExtrudeScope {
         deserialize_with = "deserialize_extrude_opposed_normal"
     )]
     pub(crate) extrude_opposed_normal: Option<DesignExtrudeOpposedNormal>,
+    /// The components of each profile group that selects in another component.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) extrude_profile_places: Vec<DesignProfilePlaces>,
 }
 
 /// Sweep construction and its independently decoded profile operand.
