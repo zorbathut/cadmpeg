@@ -452,7 +452,7 @@ impl MergeSession<'_, '_> {
                 ) {
                     Ok((
                         component,
-                        mut component_poses,
+                        component_poses,
                         component_sources,
                         component_joints,
                         walk,
