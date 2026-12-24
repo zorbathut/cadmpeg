@@ -2387,7 +2387,7 @@ fn document_root_component(
         .values()
         .filter(|components| !components.roots.is_empty());
     let stream = streams.next().filter(|_| streams.next().is_none())?;
-    let root = stream.root_definition()?;
+    let root = stream.root()?;
     Some(crate::record_ids::neutral_component_id(&root.context_uuid))
 }
 
@@ -2510,9 +2510,7 @@ pub(crate) fn attach_history_container_owners(
                             && root_component.as_ref() == Some(&id);
                         if defined.contains(&id) || named_root {
                             Some(id)
-                        } else if single_document_root
-                            && stream_components.root_definition() == Some(root)
-                        {
+                        } else if single_document_root && stream_components.root() == Some(root) {
                             document_root.clone()
                         } else {
                             None
