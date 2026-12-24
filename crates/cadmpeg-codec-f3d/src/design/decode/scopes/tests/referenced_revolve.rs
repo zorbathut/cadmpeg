@@ -33,7 +33,6 @@ struct Fixture {
     label: Option<&'static str>,
     second_reference: Option<u64>,
     payload_length: Option<usize>,
-    result_nodes: u32,
 }
 
 impl Fixture {
@@ -55,7 +54,6 @@ impl Fixture {
             label: None,
             second_reference: None,
             payload_length: None,
-            result_nodes: 0,
         }
     }
 
@@ -112,15 +110,8 @@ impl Fixture {
         } else {
             0
         };
-        let table_at = payload - 90 - tail_extra - 11 * table.len();
-        if self.result_nodes > 0 {
-            bytes.resize(93, 0);
-            bytes.extend_from_slice(&self.result_nodes.to_le_bytes());
-            for node in 0..self.result_nodes {
-                marked(&mut bytes, 1, 200 + node);
-            }
-        }
-        bytes.resize(table_at, 0);
+        let padding = payload - bytes.len() - 90 - tail_extra - 11 * table.len();
+        bytes.extend(std::iter::repeat_n(0, padding));
         bytes.extend_from_slice(&u32::try_from(table.len()).unwrap().to_le_bytes());
         for &record in table {
             marked(&mut bytes, 1, record);
@@ -418,48 +409,6 @@ fn a_361_byte_frame_carries_a_second_tail_reference() {
     assert_eq!(boolean.decode(), None);
 }
 
-/// f3d.md: a scope that makes new bodies stores one node reference for each
-/// result body, and each one after the first makes the frame 11 bytes longer.
-#[test]
-fn a_new_body_frame_grows_with_its_result_body_nodes() {
-    let one = Fixture::marked().decode().expect("one result body");
-    for (nodes, length) in [(1, 351), (2, 362), (3, 373)] {
-        let fixture = Fixture {
-            result_nodes: nodes,
-            payload_length: Some(length),
-            ..Fixture::marked()
-        };
-        assert_eq!(fixture.decode_with_loss(), (Some(one), None));
-        let second_reference = Fixture {
-            second_reference: Some(56),
-            payload_length: Some(length + 10),
-            ..fixture.clone()
-        };
-        let (construction, loss) = second_reference.decode_with_loss();
-        assert_eq!(construction, Some(one));
-        let loss = loss.expect("second tail reference loss");
-        assert!(loss.message.contains(&format!("{}-byte", length + 10)));
-        // A count that differs from the frame length, and another operation.
-        for invalid in [
-            Fixture {
-                result_nodes: nodes + 1,
-                ..fixture.clone()
-            },
-            Fixture {
-                operation: 2,
-                ..fixture.clone()
-            },
-        ] {
-            assert_eq!(invalid.decode(), None);
-        }
-        if nodes > 1 {
-            let mut unmarked_node = fixture.bytes();
-            unmarked_node[97 + 11] = 0;
-            assert_eq!(fixture.decode_bytes(&unmarked_node), (None, None));
-        }
-    }
-}
-
 #[test]
 fn a_383_byte_boolean_frame_carries_a_second_tail_reference() {
     for (operation, expected) in [
@@ -679,8 +628,13 @@ impl Fixture {
         fields.extend_from_slice(&[0; 8]);
         lp_utf16(&mut fields, "00000000-0000-0000-0000-000000000000");
         fields.extend_from_slice(&[0; 3]);
+        let one_node = if self.second_reference.is_some() {
+            361
+        } else {
+            351
+        };
         let mut bytes = Fixture {
-            payload_length: Some(351 + 11 * nodes.len() - 11),
+            payload_length: Some(one_node + 11 * (nodes.len() - 1)),
             ..self.clone()
         }
         .bytes();
@@ -703,6 +657,20 @@ fn each_further_result_body_node_adds_one_marked_reference() {
     assert_eq!(one.operation, DesignExtrudeOperation::NewBody);
     assert_eq!(one.angle_record_index, ANGLE);
     assert_eq!(one.solid, Some(true));
+}
+
+#[test]
+fn a_two_body_frame_can_carry_a_second_tail_reference() {
+    let one = Fixture::marked().decode();
+    let fixture = Fixture {
+        second_reference: Some(56),
+        ..Fixture::marked()
+    };
+    let (two, loss) = fixture.decode_bytes(&fixture.bytes_with_nodes(&TWO_NODES));
+    assert!(two.is_some());
+    assert_eq!(two, one);
+    let loss = loss.expect("second tail reference loss");
+    assert!(loss.message.contains("372-byte"), "{}", loss.message);
 }
 
 #[test]
