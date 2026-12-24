@@ -2,7 +2,7 @@
 //! Circular, mirror and path patterns in the v11 design layer (§6.5).
 
 use cadmpeg_ir::design::construction::Construction;
-use cadmpeg_ir::design::construction::{AxisValue, PostStep, Relation, Subject};
+use cadmpeg_ir::design::construction::{AxisValue, ConstructionInput, PostStep, Relation, Subject};
 use cadmpeg_ir::design::dimension::Dimension;
 use cadmpeg_ir::design::feature::FeatureOperation;
 use cadmpeg_ir::design::names::InstanceIndex;
@@ -15,15 +15,17 @@ use cadmpeg_ir::design::ops::shared::{
 use cadmpeg_ir::design::ops::sketch::PlanarCurve;
 use cadmpeg_ir::design::options::{NativeOption, NativeOptions, PathRef, SymmetricMeasure};
 use cadmpeg_ir::design::parameter::ParameterValue;
-use cadmpeg_ir::design::selection::{PickTarget, Picked, Picks, Witness};
+use cadmpeg_ir::design::selection::{PickTarget, Picked, Picks, PrincipalEntity, Witness};
 use cadmpeg_ir::design::units::{Quantity, ValueKind};
-use cadmpeg_ir::math::Point3;
+use cadmpeg_ir::geometry::InlineSurface;
+use cadmpeg_ir::math::{Point3, Vector3};
 use cadmpeg_ir::scalar::{Angle, FiniteReal, Length};
 use cadmpeg_ir::units::{FinitePoint3, UnitVector3};
 
 use super::body::{input, Source, MM_PER_CM};
 use super::pattern::state_compute_option;
 use super::read;
+use crate::history_records::same_axis_line_within;
 use crate::loss::F3dLossCode;
 use crate::records::feature::mirror::DesignMirrorConstruction;
 use crate::records::feature::patterns::{
@@ -343,7 +345,7 @@ fn sides_exchanged(stored: &DesignCircularPatternConstruction) -> bool {
             .is_some_and(|symmetric| symmetric.value)
 }
 
-/// Whether the read payload settles equal spacing: a one-sided full turn or a
+/// Whether the read payload settles equal spacing: a one-sided run or a
 /// symmetric partial turn of a positive angle whose placements do not depend on
 /// the axis separator byte. An angle above a full turn is neither.
 fn equal_spacing_stated(
@@ -358,7 +360,7 @@ fn equal_spacing_stated(
         && stored
             .symmetric
             .as_ref()
-            .is_some_and(|symmetric| symmetric.value != full)
+            .is_some_and(|symmetric| !(symmetric.value && full))
 }
 
 /// The coordinate of the instance with the stored `key` along the direction of
@@ -378,6 +380,108 @@ fn travelled(stored: &DesignCircularPatternConstruction, full: bool, key: u32) -
     } else {
         -(steps / 2) - 1
     })
+}
+
+/// The input that gives a pattern the axis `line` of its axis record: the
+/// entity that the selection operand names, or else the operand itself. An
+/// origin axis, a face or an edge whose own axis is another line is not
+/// selected. A work axis or a sketch curve is selected by its identity alone.
+/// `decides` states whether the sense of the axis decides a placement.
+fn axis_input(
+    stored: &DesignCircularPatternConstruction,
+    line: Option<&AxisValue>,
+    relation: Option<Relation>,
+    decides: bool,
+    source: &mut Source<'_>,
+) -> ConstructionInput {
+    let record = stored.selection_record_index;
+    let named = stored
+        .axis_entity
+        .as_ref()
+        .and_then(|entity| source.read.axis_entity(source.scope, entity));
+    let (pick, own, by_identity) = match named {
+        Some((target, own)) => {
+            let origin_axis = principal_axis(&target);
+            let by_identity = origin_axis.is_none();
+            (
+                read::named(target, record),
+                own.or(origin_axis),
+                by_identity,
+            )
+        }
+        None => {
+            let pick = source.read.pick(source.scope, record);
+            let own = source
+                .read
+                .edge_operand(source.scope, record)
+                .and_then(|operand| operand.resolved_axis)
+                .map(|axis| AxisValue {
+                    origin: axis.origin,
+                    direction: axis.direction,
+                })
+                .or_else(|| face_axis(pick.witness.as_ref()?.surface.as_ref()?));
+            (pick, own, false)
+        }
+    };
+    let linear = source.read.tolerances.linear.get();
+    let along = |axis: &AxisValue| (axis.origin.get(), Vector3::from(axis.direction));
+    let lines = own
+        .as_ref()
+        .zip(line)
+        .map(|(own, line)| (along(own), along(line)));
+    let agrees = lines.map(|(own, line)| same_axis_line_within(own, line, linear));
+    let reversed = lines
+        .filter(|_| agrees == Some(true) && relation.is_some())
+        .map(|(own, line)| own.1.dot(line.1) < 0.0);
+    let picks = if agrees == Some(false) && !by_identity {
+        Vec::new()
+    } else {
+        vec![pick]
+    };
+    let resolved = picks
+        .iter()
+        .any(|pick| !matches!(pick.target, PickTarget::Native { .. }));
+    if decides && resolved && relation.is_some() && reversed.is_none() {
+        source.assume(
+            F3dLossCode::FeatureCircularPatternControlsAssumed,
+            "the axis of the selected entity is assumed to point along the stored direction (DR-338)",
+        );
+    }
+    ConstructionInput {
+        reversed,
+        ..input(
+            source.selection(picks, "the selection of the axis"),
+            relation.map(|relation| (Subject::Whole, relation)),
+        )
+    }
+}
+
+/// The line of an origin axis.
+fn principal_axis(target: &PickTarget) -> Option<AxisValue> {
+    let PickTarget::Principal { entity, .. } = target else {
+        return None;
+    };
+    let direction = match entity {
+        PrincipalEntity::XAxis => UnitVector3::X_AXIS,
+        PrincipalEntity::YAxis => UnitVector3::Y_AXIS,
+        PrincipalEntity::ZAxis => UnitVector3::Z_AXIS,
+        _ => return None,
+    };
+    Some(AxisValue {
+        origin: FinitePoint3::ZERO,
+        direction,
+    })
+}
+
+/// The axis of a face of revolution.
+fn face_axis(surface: &InlineSurface) -> Option<AxisValue> {
+    let (origin, direction) = match surface {
+        InlineSurface::Cylinder(surface) => (surface.origin(), *surface.frame().axis()),
+        InlineSurface::Cone(surface) => (surface.origin(), *surface.frame().axis()),
+        InlineSurface::Torus(surface) => (surface.center(), *surface.frame().axis()),
+        _ => return None,
+    };
+    Some(AxisValue { origin, direction })
 }
 
 fn circle(
@@ -406,7 +510,8 @@ fn circle(
             ),
         );
     }
-    if let Some(axis) = open_sense(stored).filter(|_| sense_decides(stored, angle, full)) {
+    let decides = sense_decides(stored, angle, full);
+    if let Some(axis) = open_sense(stored).filter(|_| decides) {
         source.assume(
             F3dLossCode::FeatureCircularPatternControlsAssumed,
             format_args!(
@@ -457,16 +562,30 @@ fn circle(
             direction
         }
     };
-    let (inputs, resolved) = match &stored.axis {
+    let (selected, resolved) = match &stored.axis {
         DesignCircularPatternAxis::Inline {
-            origin, direction, ..
+            origin,
+            direction,
+            entity_kind,
+            ..
         } => {
             let [x, y, z] = origin.map(|value| value.get() * MM_PER_CM);
+            let line = FinitePoint3::new(Point3::new(x, y, z)).map(|origin| AxisValue {
+                origin,
+                direction: *direction,
+            });
+            let relation = match *entity_kind {
+                Some(AXIS_OF_FACE | AXIS_OF_CIRCULAR_EDGE | AXIS_OF_CIRCULAR_SKETCH_CURVE) => {
+                    Some(Relation::AxisOf)
+                }
+                Some(AXIS_ENTITY) => Some(Relation::Coincident),
+                _ => None,
+            };
             (
-                Vec::new(),
-                FinitePoint3::new(Point3::new(x, y, z)).map(|origin| AxisValue {
-                    origin,
-                    direction: sense(*direction),
+                axis_input(stored, line.as_ref(), relation, decides, source),
+                line.map(|line| AxisValue {
+                    direction: sense(line.direction),
+                    ..line
                 }),
             )
         }
@@ -480,7 +599,7 @@ fn circle(
                 Err(_) => source.unread("the axis"),
             };
             (
-                vec![input(edge, Some((Subject::Whole, Relation::Coincident)))],
+                input(edge, Some((Subject::Whole, Relation::Coincident))),
                 resolved.map(|axis| AxisValue {
                     origin: axis.origin,
                     direction: sense(axis.direction),
@@ -488,16 +607,8 @@ fn circle(
             )
         }
     };
-    // An axis from the record's own origin and displacement has no reference
-    // that a flip step can act on.
-    let flip = reversed && !inputs.is_empty();
-    let inputs = if inputs.is_empty() && resolved.is_none() {
-        vec![input(source.unread("the axis"), None)]
-    } else {
-        inputs
-    };
-    let mut axis = Construction::new(inputs, resolved);
-    if flip {
+    let mut axis = Construction::new(vec![selected], resolved);
+    if reversed {
         axis.after = vec![PostStep::Flip(Dimension::Literal(true))];
     }
     let span = Some(source.owned(
