@@ -1528,9 +1528,6 @@ pub(crate) enum F3dLossCode {
     FeatureShellTableMembersAssumed,
     FeatureShellRemovedFacesAssumed,
     FeatureShellGroupRolesAssumed,
-    /// A compact, marked, or counted `Shell` prefix stores an offset-21 Boolean, and a marked or counted one further bytes, whose Shell options are unresolved.
-    FeatureShellPrefixFlagAssumed,
-    FeatureShellSlotOrderAssumed,
     /// `SurfaceTrim` group members without a decoded operand record project by group role.
     FeatureTrimMemberTypeAssumed,
     /// The groups of a `BoundaryFill` scope that no read operand list names project as its tools.
@@ -2839,8 +2836,6 @@ impl F3dLossCode {
             Self::FeatureShellTableMembersAssumed => "feature.shell-table-members-assumed",
             Self::FeatureShellRemovedFacesAssumed => "feature.shell-removed-faces-assumed",
             Self::FeatureShellGroupRolesAssumed => "feature.shell-group-roles-assumed",
-            Self::FeatureShellSlotOrderAssumed => "feature.shell-slot-order-assumed",
-            Self::FeatureShellPrefixFlagAssumed => "feature.shell-prefix-flag-assumed",
             Self::FeatureTrimMemberTypeAssumed => "feature.trim-member-type-assumed",
             Self::FeatureBoundaryFillToolsAssumed => "feature.boundary-fill-tools-assumed",
             Self::FeatureExtrudeTargetDisputed => "feature.extrude-target-disputed",
@@ -3752,8 +3747,6 @@ impl F3dLossCode {
             | Self::FeatureShellTableMembersAssumed
             | Self::FeatureShellRemovedFacesAssumed
             | Self::FeatureShellGroupRolesAssumed
-            | Self::FeatureShellSlotOrderAssumed
-            | Self::FeatureShellPrefixFlagAssumed
             | Self::FeatureTrimMemberTypeAssumed
             | Self::FeatureBoundaryFillToolsAssumed
             | Self::FeatureFaceOperandFallbackReplacedByRecipeEdge
@@ -4492,8 +4485,6 @@ impl F3dLossCode {
             | Self::FeatureShellTableMembersAssumed
             | Self::FeatureShellRemovedFacesAssumed
             | Self::FeatureShellGroupRolesAssumed
-            | Self::FeatureShellSlotOrderAssumed
-            | Self::FeatureShellPrefixFlagAssumed
             | Self::FeatureTrimMemberTypeAssumed
             | Self::FeatureBoundaryFillToolsAssumed
             | Self::FeatureFaceOperandFallbackReplacedByRecipeEdge
@@ -5463,8 +5454,6 @@ mod tests {
                 "feature.shell-table-members-assumed",
                 "feature.shell-removed-faces-assumed",
                 "feature.shell-group-roles-assumed",
-                "feature.shell-prefix-flag-assumed",
-                "feature.shell-slot-order-assumed",
                 "feature.trim-member-type-assumed",
                 "feature.boundary-fill-tools-assumed",
                 "feature.face-operand-fallback-contradicted",
