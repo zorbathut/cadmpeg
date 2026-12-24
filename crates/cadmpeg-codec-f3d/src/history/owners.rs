@@ -611,7 +611,7 @@ fn read(
         // A feature whose changed bodies a later feature consumes has no
         // output body. It belongs to the definition that owns the bodies of
         // the history that it changes, unless its scope names the owner or it
-        // is a joint or a rigid group.
+        // is a joint, a constraint, or a rigid group.
         if let (true, Some(owner), Some(holder)) = (
             feature.outputs.is_empty() && !feature.stated && !component_context::is_joint(scope),
             &feature.owner,
@@ -634,7 +634,7 @@ fn read(
         // of other components: they stay its outputs, and a loss names those
         // that the decoder takes from the body history. A linked scope of a Reverse
         // Normal keeps the bodies of its own component where it names any. A
-        // joint or a rigid group keeps every output body.
+        // joint, a constraint, or a rigid group keeps every output body.
         let linked = scope
             .reverse_normal_operation()
             .is_some_and(|operation| operation.link.is_some());
@@ -777,9 +777,10 @@ fn read(
 ///
 /// An input moves only when it produces and changes no body and every feature that
 /// consumes it already belongs to the new definition. The captured bodies of a
-/// base feature keep their component, and so do a joint, a rigid group, a scope
-/// that names its owner collection, and a sketch that a collection of another
-/// definition lists: the explicit collection reference outranks consumption.
+/// base feature keep their component, and so do a joint, a constraint, a rigid
+/// group, a scope that names its owner collection, and a sketch that a
+/// collection of another definition lists: the explicit collection reference
+/// outranks consumption.
 fn follow_consumed_inputs(
     features: &mut [Owned],
     native: &F3dNative,
@@ -1026,8 +1027,8 @@ struct HistoryFollowers {
 /// was created leaves its scopes past that component's naming space. Each
 /// feature scope bound to a history therefore takes the owner of the
 /// history's creating scope when that owner is resolved. A scope whose owner
-/// collection names a component of `stored`, a joint and a rigid group keep
-/// their owner.
+/// collection names a component of `stored`, a joint, a constraint and a rigid
+/// group keep their owner.
 fn follow_body_histories(
     native: &F3dNative,
     stored: &HashMap<String, StoredOwner>,
@@ -1083,9 +1084,9 @@ fn follow_body_histories(
 
 /// The definition that owns the record `record_index` named `id`: for a scope,
 /// that of the component whose owner collection lists it. For another record,
-/// and for a scope that names none and is no joint or rigid group, it is that of
-/// the last component stored before the record. `group` is the owner that a scope
-/// takes where the component that it names has no definition.
+/// and for a scope that names none and is no joint, constraint or rigid group, it
+/// is that of the last component stored before the record. `group` is the owner
+/// that a scope takes where the component that it names has no definition.
 fn resolve(
     native: &F3dNative,
     sources: &Sources<'_>,

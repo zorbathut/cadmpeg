@@ -61,7 +61,7 @@ pub(super) fn merge_archive(
     session: &F3zSession<'_>,
     decoded: &mut std::collections::BTreeMap<String, F3zDecodedMember>,
     placement: (
-        super::session::OccurrencePoses,
+        super::session::MemberPoses,
         &mut crate::scene::Sources,
         Vec<ScopeJoint>,
         &mut super::derives::Followed,
@@ -70,7 +70,7 @@ pub(super) fn merge_archive(
     report: &mut cadmpeg_ir::codec::DecodeBody,
     fidelity: &mut cadmpeg_ir::SourceFidelity,
 ) -> Result<(usize, Stated), CodecError> {
-    let (occurrence_poses, scene_sources, joints, followed) = placement;
+    let (poses, scene_sources, joints, followed) = placement;
     let scan = &session.scan;
     let table = xref_table_from_ir(ctx, session.token, ir)?;
 
@@ -88,7 +88,7 @@ pub(super) fn merge_archive(
         failed: std::collections::BTreeSet::new(),
         unresolved: std::collections::BTreeSet::new(),
         external: Vec::new(),
-        occurrence_poses,
+        poses,
         scene_sources,
         operation_protected: std::collections::BTreeSet::new(),
         component_path_tables: Vec::new(),
@@ -238,7 +238,8 @@ struct MergeSession<'r, 'a> {
     /// The losses that say that a document places designs outside it, with the
     /// path of the document. They stay where a reference stays unresolved.
     external: Vec<(String, LossNote)>,
-    occurrence_poses: super::session::OccurrencePoses,
+    /// What the pose passes read from the merged documents.
+    poses: super::session::MemberPoses,
     scene_sources: &'r mut crate::scene::Sources,
     operation_protected: std::collections::BTreeSet<cadmpeg_ir::ids::OccurrenceId>,
     component_path_tables: Vec<(cadmpeg_ir::ids::OccurrenceId, XrefTable)>,
@@ -300,16 +301,13 @@ impl MergeSession<'_, '_> {
             &unplaced_members,
             &mut parent_report.losses,
         );
-        let frame_transforms = self
-            .occurrence_poses
-            .insertion_frames
-            .transforms(&parent_ir.model);
+        let frame_transforms = self.poses.insertion_frames.transforms(&parent_ir.model);
         let posed = pose_passes::PosePasses {
             token: self.session.token,
             table,
             member_tables: &self.component_path_tables,
-            operation_poses: &self.occurrence_poses.operation,
-            superseded: &self.occurrence_poses.superseded,
+            operation_poses: &self.poses.operations,
+            superseded: &self.poses.superseded,
             instance_scopes: self.instance_scopes,
             joints: &mut self.joints,
         }
@@ -319,7 +317,7 @@ impl MergeSession<'_, '_> {
             &mut self.operation_protected,
             &mut parent_report.losses,
         )?;
-        self.occurrence_poses.insertion_frames.charge(
+        self.poses.insertion_frames.charge(
             &parent_ir.model,
             &frame_transforms,
             &posed,
@@ -469,10 +467,8 @@ impl MergeSession<'_, '_> {
                             })?;
                             self.scene_sources.insert(key, pair);
                         }
-                        component_poses.insertion_frames =
-                            std::mem::take(&mut component_poses.insertion_frames)
-                                .in_member(message_label, |id| rescope(id, &occurrence))?;
-                        self.occurrence_poses.merge(component_poses, &occurrence)?;
+                        self.poses
+                            .merge(component_poses, message_label, &occurrence)?;
                         (component, component_joints)
                     }
                     Err(error @ CodecError::ResourceLimit(_)) => return Err(error),
@@ -810,10 +806,10 @@ impl MergeSession<'_, '_> {
                             .in_member(&name, |id| Some(id.to_owned()))?,
                         &mut component.ir,
                         &component_joints,
-                        (&component_poses.operation, &component_poses.superseded),
+                        (&component_poses.operations, &component_poses.superseded),
                         &mut parent_report.losses,
                     )?;
-                    self.occurrence_poses.merge(component_poses, &occurrence)?;
+                    self.poses.merge(component_poses, &name, &occurrence)?;
                     (component, component_joints)
                 }
                 Err(error @ CodecError::ResourceLimit(_)) => return Err(error),

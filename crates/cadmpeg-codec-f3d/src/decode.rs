@@ -1727,6 +1727,8 @@ struct F3dDecodeSession<'a> {
     insertion_frames: InsertionFrames,
     /// The local occurrence carriers whose two-element component path gives no pose.
     superseded_poses: std::collections::BTreeSet<String>,
+    /// The compact legacy placements whose instances the pose passes can place.
+    insertion_frames: InsertionFrames,
     sketches: crate::design::sketches::Sketches,
     tail_nodes: Option<Vec<crate::design::decode::body_reference_tails::TailBodyNodes>>,
     joints: Vec<ScopeJoint>,
@@ -1876,6 +1878,7 @@ impl<'a> F3dDecodeSession<'a> {
                 history_owners: std::collections::HashMap::new(),
                 insertion_frames: InsertionFrames::default(),
                 superseded_poses: std::collections::BTreeSet::new(),
+                insertion_frames: InsertionFrames::default(),
                 sketches: crate::design::sketches::Sketches::default(),
                 tail_nodes: None,
                 joints: Vec::new(),
@@ -1953,6 +1956,7 @@ impl<'a> F3dDecodeSession<'a> {
                 history_owners: std::collections::HashMap::new(),
                 insertion_frames: InsertionFrames::default(),
                 superseded_poses: std::collections::BTreeSet::new(),
+                insertion_frames: InsertionFrames::default(),
                 sketches: crate::design::sketches::Sketches::default(),
                 tail_nodes: None,
                 joints: Vec::new(),
@@ -3061,6 +3065,7 @@ impl<'a> F3dDecodeSession<'a> {
                 history_owners: self.history_owners,
                 insertion_frames: self.insertion_frames,
                 superseded_poses: self.superseded_poses,
+                insertion_frames: self.insertion_frames,
                 sketches: self.sketches,
                 tail_nodes: self.tail_nodes,
                 joints: self.joints,
@@ -3497,6 +3502,7 @@ fn decode_scanned_document<'a>(
                 history_owners: std::collections::HashMap::new(),
                 insertion_frames: InsertionFrames::default(),
                 superseded_poses: std::collections::BTreeSet::new(),
+                insertion_frames: InsertionFrames::default(),
                 sketches: crate::design::sketches::Sketches::default(),
                 tail_nodes: None,
                 joints: Vec::new(),
@@ -4808,6 +4814,8 @@ struct RetainedArtifacts {
     insertion_frames: InsertionFrames,
     /// The local occurrence carriers whose two-element component path gives no pose.
     superseded_poses: std::collections::BTreeSet<String>,
+    /// The compact legacy placements whose instances the pose passes can place.
+    insertion_frames: InsertionFrames,
     sketches: crate::design::sketches::Sketches,
     tail_nodes: Option<Vec<crate::design::decode::body_reference_tails::TailBodyNodes>>,
     /// The stored records that the design reads.
@@ -4903,6 +4911,7 @@ fn decode_result(
         history_owners: retained.history_owners,
         insertion_frames: retained.insertion_frames,
         superseded_poses: retained.superseded_poses,
+        insertion_frames: retained.insertion_frames,
         sketches: retained.sketches,
         tail_nodes: retained.tail_nodes,
         records: retained.records,

@@ -157,11 +157,13 @@ pub(crate) fn owner_is_settled(scope: &DesignParameterScope) -> bool {
     )
 }
 
-/// Whether `scope` is a joint or a rigid group.
+/// Whether `scope` is a joint, an assembly constraint, or a rigid group.
 pub(crate) fn is_joint(scope: &DesignParameterScope) -> bool {
     matches!(
         scope.kind(),
-        DesignFeatureKind::Assemble | DesignFeatureKind::AsBuilt
+        DesignFeatureKind::Assemble
+            | DesignFeatureKind::AsBuilt
+            | DesignFeatureKind::GeometricRelationship
     )
 }
 
