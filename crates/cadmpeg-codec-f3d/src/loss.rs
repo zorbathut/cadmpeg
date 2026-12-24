@@ -463,6 +463,10 @@ pub(crate) enum F3dLossCode {
     /// No complete transition interval shows that a `DeleteFace` deletes the
     /// faces that its member selects.
     FeatureDeleteFaceUnconfirmed,
+    /// The members of a `DeleteFace` group that have no face from their recipes
+    /// select the remaining deleted faces, because the operation deletes as
+    /// many faces as the group has members.
+    FeatureDeleteFaceTransitionFacesAssumed,
     /// A complete Extrude profile boundary binds untagged prefix operands to the faces of the feature they name.
     FeatureFaceRecipeFeatureSideAssumed,
     /// An Extrude termination selects the sole changed predecessor of its first reference.
@@ -1985,6 +1989,9 @@ impl F3dLossCode {
                 "feature.delete-face-kept-candidate-dropped"
             }
             Self::FeatureDeleteFaceUnconfirmed => "feature.delete-face-unconfirmed",
+            Self::FeatureDeleteFaceTransitionFacesAssumed => {
+                "feature.delete-face-transition-faces-assumed"
+            }
             Self::FeatureFaceRecipePriorFeatureAssumed => {
                 "feature.face-recipe-prior-feature-assumed"
             }
@@ -2906,6 +2913,7 @@ impl F3dLossCode {
             | Self::FeatureSurfaceDeleteFaceUnconfirmed
             | Self::FeatureDeleteFaceKeptCandidateDropped
             | Self::FeatureDeleteFaceUnconfirmed
+            | Self::FeatureDeleteFaceTransitionFacesAssumed
             | Self::FeatureDatumReferencedFaceAssumed
             | Self::FeatureDatumRecipeAssumed
             | Self::FeatureDatumElementUnresolved
@@ -3837,6 +3845,7 @@ impl F3dLossCode {
             | Self::FeatureSurfaceDeleteFaceUnconfirmed
             | Self::FeatureDeleteFaceKeptCandidateDropped
             | Self::FeatureDeleteFaceUnconfirmed
+            | Self::FeatureDeleteFaceTransitionFacesAssumed
             | Self::FeatureDatumReferencedFaceAssumed
             | Self::FeatureDatumRecipeAssumed
             | Self::FeatureDatumElementUnresolved
@@ -4724,6 +4733,7 @@ mod tests {
                 "feature.surface-delete-face-unconfirmed",
                 "feature.delete-face-kept-candidate-dropped",
                 "feature.delete-face-unconfirmed",
+                "feature.delete-face-transition-faces-assumed",
                 "feature.face-recipe-feature-side-assumed",
                 "feature.extrude-termination-changed-support-assumed",
                 "feature.extrude-face-recipe-every-name-assumed",
