@@ -1167,6 +1167,9 @@ pub(crate) enum F3dLossCode {
     /// along the Sketch: its caps decide no side, or the Sketch is not known to
     /// belong to its component (DR-4697).
     FeatureExtrudeOpposedNormalAssumed,
+    /// An Extrude of a spatial Sketch is assumed to start at the plane of its
+    /// curves, which is not the Sketch plane (DR-4750).
+    FeatureExtrudeSpatialProfileStartAssumed,
     /// An Extrude reads the offset of a target plane that is not known to face along
     /// the profile normal along the normal of the plane, or states the offset of a
     /// target face where the direction that its sign is relative to is open.
@@ -2534,6 +2537,9 @@ impl F3dLossCode {
                 "feature.extrude-direction-by-caps-assumed"
             }
             Self::FeatureExtrudeOpposedNormalAssumed => "feature.extrude-opposed-normal-assumed",
+            Self::FeatureExtrudeSpatialProfileStartAssumed => {
+                "feature.extrude-spatial-profile-start-assumed"
+            }
             Self::FeatureExtrudeTargetOffsetAssumed => "feature.extrude-target-offset-assumed",
             Self::FeatureExtrudeTargetDirectionAssumed => {
                 "feature.extrude-target-direction-assumed"
@@ -3553,6 +3559,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeStartOffsetDirectionAssumed
             | Self::FeatureExtrudeDirectionByCapsAssumed
             | Self::FeatureExtrudeOpposedNormalAssumed
+            | Self::FeatureExtrudeSpatialProfileStartAssumed
             | Self::FeatureExtrudeTargetOffsetAssumed
             | Self::FeatureExtrudeTargetDirectionAssumed
             | Self::FeatureExtrudeSameSideShapeAssumed
@@ -4291,6 +4298,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeStartOffsetDirectionAssumed
             | Self::FeatureExtrudeDirectionByCapsAssumed
             | Self::FeatureExtrudeOpposedNormalAssumed
+            | Self::FeatureExtrudeSpatialProfileStartAssumed
             | Self::FeatureExtrudeTargetOffsetAssumed
             | Self::FeatureExtrudeTargetDirectionAssumed
             | Self::FeatureExtrudeSameSideShapeAssumed
@@ -5261,6 +5269,7 @@ mod tests {
                 "feature.extrude-start-offset-direction-assumed",
                 "feature.extrude-direction-by-caps-assumed",
                 "feature.extrude-opposed-normal-assumed",
+                "feature.extrude-spatial-profile-start-assumed",
                 "feature.extrude-target-offset-assumed",
                 "feature.extrude-target-direction-assumed",
                 "feature.extrude-same-side-shape-assumed",
