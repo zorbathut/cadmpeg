@@ -62,6 +62,7 @@ use crate::records::feature::extrude::limit_face::DesignExtrudeLimitFace;
 use crate::records::feature::extrude::profile_places::DesignProfilePlaces;
 use crate::records::feature::hole::DesignHoleFaceSelection;
 use crate::records::feature::input_state::DesignInputEntity;
+use crate::records::feature::owner::DesignScopeOwner;
 use crate::records::feature::scope::{
     DesignFeatureKind, DesignParameterScope, DesignWorkPlaneInputSelection,
 };
@@ -2281,6 +2282,7 @@ impl<'a> Read<'a> {
     /// Whether the operand of `scope` at `record` selects an origin plane that
     /// is not found as an origin of `scope`'s own component, so its frame can
     /// differ from the frame of that component.
+    /// The root component is the own component of a scope of the document.
     pub(super) fn is_foreign_origin_plane(
         &self,
         scope: &'a DesignParameterScope,
@@ -2292,10 +2294,15 @@ impl<'a> Read<'a> {
             return false;
         };
         let identity = selection.primary_identity;
+        let own = self.origin_entity(scope, identity).or_else(|| {
+            matches!(scope.product_owner, Some(DesignScopeOwner::Document))
+                .then(|| self.root_origin_entity(scope, identity))
+                .flatten()
+        });
         matches!(
             classify_origin_entity(self.index.design_types, stream, identity),
             OriginClassification::Origin(OriginEntity::Plane(_))
-        ) && self.origin_entity(scope, identity).is_none()
+        ) && own.is_none()
     }
 
     /// The origin entity of the stream's root component (smallest
@@ -3423,9 +3430,7 @@ fn in_frame(frame: &FrameValue, point: Point2) -> Point3 {
 
 /// The lowercased component UUID of `scope`'s owning component, if it names one.
 fn scope_component_uuid(scope: &DesignParameterScope) -> Option<String> {
-    let crate::records::feature::owner::DesignScopeOwner::Component(id) =
-        scope.product_owner.as_ref()?
-    else {
+    let DesignScopeOwner::Component(id) = scope.product_owner.as_ref()? else {
         return None;
     };
     definition_component_uuid(id)
