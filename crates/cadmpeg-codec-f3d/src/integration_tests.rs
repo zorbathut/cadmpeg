@@ -105,6 +105,7 @@ mod fusion_surface_revolve;
 mod fusion_surface_selectors;
 mod fusion_surface_stitch;
 mod fusion_tessellate;
+mod fusion_text_profiles;
 mod fusion_thicken_corner;
 mod fusion_thin_extrude;
 mod fusion_timeline_state;
