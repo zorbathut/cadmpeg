@@ -93,6 +93,8 @@ enum After {
     /// The same, with a face over the other part of the rectangle that lies
     /// beyond the length of the Extrude.
     InsertedCapBelowAFace,
+    /// The cap alone, beyond the length of the Extrude.
+    InsertedCapBeyondTheLength,
 }
 
 /// The stored loops of a selection, each with its region and whether it is a
@@ -262,14 +264,17 @@ fn bind_with_work(
                 draft.previous_history_state_id_offset = Some(78);
             })
             .unwrap();
-        let topology = if after == After::InsertedCapBelowAFace {
-            let part =
-                |left, right| vec![vec![(left, 0.0), (right, 0.0), (right, 3.0), (left, 3.0)]];
-            plane_faces(&[(1, 1.0, part(0.0, 2.0)), (2, 5.0, part(2.0, 4.0))])
-        } else {
-            let mut topology = AsmHistoricalTopology::default();
-            rectangle_cap(&mut topology, 100, 0.0, 2.0);
-            topology
+        let part = |left, right| vec![vec![(left, 0.0), (right, 0.0), (right, 3.0), (left, 3.0)]];
+        let topology = match after {
+            After::InsertedCapBelowAFace => {
+                plane_faces(&[(1, 1.0, part(0.0, 2.0)), (2, 5.0, part(2.0, 4.0))])
+            }
+            After::InsertedCapBeyondTheLength => plane_faces(&[(1, 5.0, part(0.0, 2.0))]),
+            After::Nothing | After::Cap | After::InsertedCap => {
+                let mut topology = AsmHistoricalTopology::default();
+                rectangle_cap(&mut topology, 100, 0.0, 2.0);
+                topology
+            }
         };
         let inserted = after != After::Cap;
         let mut state = crate::test_support::history::linked_state(2, inserted.then_some(1));
@@ -625,12 +630,18 @@ fn a_part_without_a_neutral_region_records_no_assumed_source() {
 }
 
 /// A Boolean can insert a face of a target body beyond the end of the Extrude.
-/// The cap at the end shows the picked part, not the face farther away.
+/// The cap at the end shows the picked part, not the face farther away. A cap
+/// alone shows it at each height: the Sketch can have moved since.
 #[test]
-fn a_face_beyond_the_length_of_the_extrude_is_no_cap() {
+fn a_face_beyond_the_length_of_the_extrude_is_no_cap_beside_one_within_it() {
     let mut members = LEFT_PART.to_vec();
     members.push((301, [1, 1]));
-    let regions = [After::InsertedCap, After::InsertedCapBelowAFace].map(|after| {
+    let regions = [
+        After::InsertedCap,
+        After::InsertedCapBelowAFace,
+        After::InsertedCapBeyondTheLength,
+    ]
+    .map(|after| {
         let bound = bind_with_work(
             &ProfileGeometryWork::new(),
             Form::Counted,
@@ -642,8 +653,9 @@ fn a_face_beyond_the_length_of_the_extrude_is_no_cap() {
         assert!(bound.holds(F3dLossCode::FeatureProfileTransitionRegionAssumed));
         bound.regions().to_vec()
     });
-    let [near, below] = regions;
+    let [near, below, beyond] = regions;
     assert_eq!(near, below);
+    assert_eq!(near, beyond);
 }
 
 /// The Sketch lost the divider, and the loop holds every other stored curve.
