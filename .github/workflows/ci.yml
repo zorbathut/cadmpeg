@@ -64,6 +64,8 @@ jobs:
       static: ${{ steps.scope.outputs.static }}
       prose_only: ${{ steps.scope.outputs.prose_only }}
       audit: ${{ steps.scope.outputs.audit }}
+      package_check: ${{ steps.scope.outputs.package_check }}
+      package_verify: ${{ steps.scope.outputs.package_verify }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -193,6 +195,9 @@ jobs:
           # Keep committed `corpus/` fixtures within the size budget; bulk
           # datasets and systematic control sets live in `cadmpeg/corpus`.
           python3 scripts/check-corpus-budget.py
+          # Verify Cargo.toml excludes and check non-excluded sources do not
+          # reference excluded paths.
+          python3 scripts/check-crate-package.py
           CHECKS
           if [ "$PROSE_ONLY" = true ]; then
             launch <<'CHECKS'
@@ -224,7 +229,7 @@ jobs:
   # job instead of the sum of every step.
   lint:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result != 'cancelled' && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result != 'cancelled' && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true' || (needs.changes.outputs.package_check == 'true' && github.event.pull_request.draft != true)) }}
     name: fmt / clippy (stable)
     env:
       CI_PACKAGES: ${{ needs.changes.outputs.packages }}
@@ -259,6 +264,7 @@ jobs:
         uses: ./.github/actions/cargo-job-count
 
       - name: Format check and clippy
+        if: needs.changes.outputs.rust == 'true'
         # rustfmt takes one core for most of a minute; it runs beside clippy
         # instead of before it.
         # Lint levels come from `[workspace.lints]` in Cargo.toml, so no
@@ -287,8 +293,22 @@ jobs:
           [ "$lint" = 0 ] && [ "$format" = 0 ]
 
       - name: Compare per-crate and workspace compile plans
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
         run: python3 scripts/check-build-reuse.py
+
+      - name: Check package archive sizes and members
+        if: ${{ !cancelled() && needs.changes.outputs.package_check == 'true' && needs.changes.outputs.package_verify != 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' && github.event.pull_request.draft != true }}
+        run: |
+          set -euo pipefail
+          cargo fetch --locked
+          python3 scripts/check-crate-package.py package --skip-fetch
+
+      - name: Verify unpacked packages offline
+        if: ${{ !cancelled() && (needs.changes.outputs.package_verify == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.event.pull_request.draft != true }}
+        run: |
+          set -euo pipefail
+          cargo fetch --locked
+          python3 scripts/check-crate-package.py check --skip-fetch --scope-non-golden-excludes
 
       - name: Upload rustc telemetry
         if: ${{ always() }}
@@ -599,8 +619,19 @@ jobs:
 
       - name: Single-codec CLI feature gate
         if: needs.changes.outputs.sldprt_cli == 'true'
-        # Per-codec optional deps must keep a one-feature binary compiling.
-        run: cargo check -q -p cadmpeg --no-default-features --features sldprt
+        # Per-codec optional deps must keep single-codec binaries and tests compiling.
+        shell: bash
+        run: |
+          set -euo pipefail
+          lock_dir="$(mktemp -d)"
+          trap 'rm -rf "$lock_dir"' EXIT
+          memory_gib="$(python3 -c 'import os; ram = int(os.environ.get("CI_RUNNER_RAM_GIB") or 15); print(max(1.0, ram - 3.25))')"
+          export RUSTC_WRAPPER="$PWD/scripts/ci_rustc_lock.py"
+          export CI_RUSTC_LOCK_FILE="$lock_dir/budget"
+          export CI_RUSTC_MEMORY_GIB="$memory_gib"
+          for codec in f3d sldprt; do
+            cargo check -q -p cadmpeg -p cadmpeg-registry --no-default-features --features "cadmpeg/${codec},cadmpeg-registry/${codec}" --tests
+          done
 
       - name: STEP-only low-confidence regression
         if: needs.changes.outputs.step_cli == 'true'
