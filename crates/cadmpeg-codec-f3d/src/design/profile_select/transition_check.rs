@@ -9,8 +9,7 @@ use super::{
 };
 use crate::design::geometry::{
     boundary_use_carrier_indexed, boundary_use_samples_indexed, detached_curves,
-    entities_share_carrier, lie_apart_on_one_line, profile_nesting,
-    sketch_geometry_parameter_range, BoundaryCarrier,
+    entities_share_carrier, profile_nesting, sketch_geometry_parameter_range, BoundaryCarrier,
 };
 use crate::design::profiles::{
     PlanarProfileRef, RegionRing, SketchProfileBoundaryUse, SketchProfileRegion,
@@ -863,8 +862,7 @@ fn own_regions(
         .collect())
 }
 
-/// Whether every held curve of the first stored regions is around `regions`. A
-/// line that only continues one of the curves around them bounds another area.
+/// Whether every held curve of the first stored regions is around `regions`.
 fn holds_outline(
     regions: &[SketchProfileRegion],
     stored: &Stored,
@@ -880,7 +878,7 @@ fn holds_outline(
         stored
             .outline
             .iter()
-            .all(|curve| lies_on(curve, held.iter().copied(), resolution, true))
+            .all(|curve| lies_on(curve, held.iter().copied(), resolution))
     })
 }
 
@@ -894,7 +892,7 @@ fn adds_no_outline(
     outline_curves(regions, sketch).is_some_and(|outline| {
         outline
             .into_iter()
-            .all(|curve| lies_on(curve, stored.named.iter(), resolution, false))
+            .all(|curve| lies_on(curve, stored.named.iter(), resolution))
     })
 }
 
@@ -995,12 +993,10 @@ fn outline_curves<'a>(
 }
 
 /// Whether `curve` is one of `others` or lies on the line or circle of one.
-/// With `along`, two lines need a common part.
 fn lies_on<'a>(
     curve: &SketchEntityId,
     others: impl Iterator<Item = &'a SketchEntityId> + Clone,
     resolution: ScopedExtrudeProfileResolution<'_>,
-    along: bool,
 ) -> bool {
     if others.clone().any(|other| other == curve) {
         return true;
@@ -1009,11 +1005,9 @@ fn lies_on<'a>(
     let Some(curve) = find(curve) else {
         return false;
     };
-    let tolerance = resolution.linear_tolerance;
-    others.filter_map(find).any(|other| {
-        entities_share_carrier(&[curve, other], tolerance)
-            && !(along && lie_apart_on_one_line(curve, other, tolerance))
-    })
+    others
+        .filter_map(find)
+        .any(|other| entities_share_carrier(&[curve, other], resolution.linear_tolerance))
 }
 
 /// Whether a point inside `region` lies in one of `regions`. `None` when a
