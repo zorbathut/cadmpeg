@@ -2514,17 +2514,17 @@ Bounded-face Chamfer members are tracked in DR-481.
 
 **Note.** The decoder retains independently admitted dimensions, parameter expressions and extent metadata on a neutral Hole. A readable entry-type word selects the active form; unmatched treatment parameters remain attached. An unresolved extent, entry-type or parameter association reports `feature.hole-parameters-independent-assumed`; an incomplete or conflicting shape reports `feature.design-operand-omitted`. The four sizing names remain source properties. A sizing block that gives no clearance specification reports `feature.hole-standard-sizing-assumed`. When face candidates miss the input state, the decoder reads the placement plane with `feature.hole-start-face-assumed`.
 
-### DR-471. Hole drilling direction with an unavailable control
+### DR-471. Direction control 1 of an older Hole
 
-**Question.** Which drilling direction applies when a Hole retains its carrier and entry points while its direction control is unavailable?
+**Question.** Does direction control `1` of a Hole of type version `3` or `4` drill along the carrier normal, as in the later type versions?
 
-**Known.** The carrier stores a model-space normal, and its admitted point forms give the entry positions. Direction controls `0` and `1` orient the drill against and along that normal respectively. Legacy extent forms can retain these placements while omitting the direction control.
+**Known.** `f3d.md` §3.1 "A `Hole` scope starts after its indexed header with eight zero bytes" gives the place of the control in each type version, and value `0` as travel against the carrier normal.
 
-**Need.** Controlled legacy Holes with opposite drill directions at the same entry points and support plane.
+**Need.** A Hole of type version `3` or `4` with direction control `1` and its stored result.
 
 **Conflict.** None.
 
-**Note.** The decoder retains each entry position and carrier normal as an unoriented Hole axis and reports `feature.design-operand-omitted`.
+**Note.** The decoder reads value `1` as travel along the carrier normal and reports `feature.hole-direction-control-assumed`.
 
 ### DR-124. Partial-curve operands in profile selections
 
