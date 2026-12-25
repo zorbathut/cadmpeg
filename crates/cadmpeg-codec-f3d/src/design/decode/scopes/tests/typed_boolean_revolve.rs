@@ -19,7 +19,7 @@ const BODY_GROUP: u32 = 240;
 const PROFILE_GROUP: u32 = 242;
 const AXIS_GROUP: u32 = 244;
 const ANGLE: u32 = 246;
-const START: u32 = 247;
+const START: u32 = 249;
 const TABLE: [u32; 8] = [
     BODY_GROUP,
     241,
@@ -75,10 +75,10 @@ fn decode(operation: u32, table: &[u32]) -> Option<DesignRevolveConstruction> {
         "local_ordinal": 0,
         "evaluated_value": FRAC_PI_3,
         "evaluated_value_offset": 9040,
-        "parameter_record_index": ANGLE + 10,
+        "parameter_record_index": ANGLE + 1,
         "owned_ordinal": 3,
         "variant": 0,
-        "companion_record_index": ANGLE + 20,
+        "companion_record_index": ANGLE + 2,
     }))
     .unwrap();
     let records = indexed_record_offsets_for_test(&bytes);
