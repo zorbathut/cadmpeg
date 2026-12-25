@@ -75,8 +75,16 @@ fn loops_lie_beside_each_other_when_they_meet_only_at_ends() {
         radius: positive_radius(radius),
     };
     let base = square((0.0, 0.0), 10.0);
+    // The common side crosses the side of `base` in its middle.
+    let rounded = ProfileBoundary::Polygon(vec![
+        Point2::new(10.0_f64.next_down(), 0.0),
+        Point2::new(20.0, 0.0),
+        Point2::new(20.0, 10.0),
+        Point2::new(10.0_f64.next_up(), 10.0),
+    ]);
     for (name, other, beside) in [
         ("a common side", square((10.0, 0.0), 10.0), true),
+        ("a common side with rounded ends", rounded, true),
         ("a part of a side", square((10.0, 2.0), 5.0), true),
         ("a common corner", square((10.0, 10.0), 5.0), true),
         ("a common part", square((8.0, 2.0), 5.0), false),
