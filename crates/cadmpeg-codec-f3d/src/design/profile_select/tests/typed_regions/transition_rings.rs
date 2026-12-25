@@ -793,6 +793,7 @@ fn a_stored_curve_that_left_the_profile_contradicts_no_whole_loop() {
         (CONSTRUCTION, crossing, (8.0, 10.0), true),
         (UNLISTED, (30.0, 0.0), (30.0, 10.0), true),
         (UNLISTED, crossing, (8.0, 10.0), false),
+        (UNLISTED, (20.0, 0.0), (26.0, 0.0), false),
     ] {
         let mut segments = RECTANGLE.to_vec();
         segments.push((id, start, end));
@@ -847,6 +848,30 @@ fn a_construction_curve_of_a_ring_that_lost_a_curve_contradicts_no_whole_loop() 
                 );
             }
         }
+    }
+}
+
+/// A part beside the rectangle lost its third side. Its lower side continues
+/// the lower side of the rectangle and bounds no area of the Sketch.
+#[test]
+fn a_line_of_a_part_that_lost_a_curve_contradicts_no_whole_loop() {
+    let mut segments = RECTANGLE.to_vec();
+    segments.push((UNLISTED, (20.0, 0.0), (26.0, 0.0)));
+    let rectangle = RECTANGLE.map(|(id, ..)| (id, [1, 1]));
+    let beside = [(RIGHT, [1, 1]), (UNLISTED, [1, 1]), (DIVIDER, [1, 1])];
+    for form in [Form::Counted, Form::Group] {
+        let bound = bind_form(
+            form,
+            &segments,
+            &[&RECTANGLE],
+            &[(0, false, &rectangle), (1, false, &beside)],
+            &[],
+        );
+        assert_eq!(
+            bound.regions(),
+            [SketchProfileRegion::loops(0, Vec::new()).unwrap()]
+        );
+        assert!(bound.holds(F3dLossCode::FeatureProfileTransitionRegionAssumed));
     }
 }
 
