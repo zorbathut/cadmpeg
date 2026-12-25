@@ -14720,22 +14720,10 @@ pub(crate) mod rectangular_pattern_linked_spacing_direction_record {
 pub(crate) mod rectangular_pattern_linked_extent_direction_record {
     /// Record length in bytes. Spec §Assembly operands.
     pub(crate) const LEN: usize = 215;
-    /// Offset of `selection_reference` (`bytes[11]`). Spec §Assembly operands.
-    pub(crate) const SELECTION_REFERENCE: usize = 97;
-    /// Offset of `selection_link_one` (`bytes[11]`). Spec §Assembly operands.
-    pub(crate) const SELECTION_LINK_ONE: usize = 108;
-    /// Offset of `selection_link_two` (`bytes[11]`). Spec §Assembly operands.
-    pub(crate) const SELECTION_LINK_TWO: usize = 119;
-    /// Offset of `auxiliary_reference` (`bytes[11]`). Spec §Assembly operands.
-    pub(crate) const AUXILIARY_REFERENCE: usize = 134;
-    /// Offset of `index_plus_two_reference` (`bytes[11]`). Spec §Assembly operands.
-    pub(crate) const INDEX_PLUS_TWO_REFERENCE: usize = 179;
     /// Offset of `separator_zero_run` (`bytes[2]`). Spec §Assembly operands.
     pub(crate) const SEPARATOR_ZERO_RUN: usize = 190;
     /// Offset of `index_plus_one_reference` (`bytes[11]`). Spec §Assembly operands.
     pub(crate) const INDEX_PLUS_ONE_REFERENCE: usize = 192;
-    /// Offset of `scope_reference` (`bytes[11]`). Spec §Assembly operands.
-    pub(crate) const SCOPE_REFERENCE: usize = 204;
 }
 
 /// Byte offsets for the `local_component_occurrence_attributed_source_matrix` record.
