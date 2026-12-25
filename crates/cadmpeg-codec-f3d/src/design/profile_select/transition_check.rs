@@ -52,9 +52,6 @@ struct Stored {
     outline: HashSet<SketchEntityId>,
     /// The curves of every ring.
     named: HashSet<SketchEntityId>,
-    /// The curves of each ring of a picked part of which the Sketch holds
-    /// every curve.
-    whole_rings: HashSet<SketchEntityId>,
     /// The curves of the hole rings of the first regions.
     holes: HashSet<SketchEntityId>,
     /// The held curves of each exterior ring.
@@ -244,7 +241,6 @@ fn of_operand(
     let mut stored = Stored {
         outline: HashSet::new(),
         named: HashSet::new(),
-        whole_rings: HashSet::new(),
         holes: HashSet::new(),
         exteriors: Vec::new(),
         picked_holes: Vec::new(),
@@ -290,10 +286,6 @@ fn of_operand(
                 }
             }
             stored.absent |= !whole;
-            // The atomic regions compose the first one.
-            if whole && (!first || selected.atomic.is_empty()) {
-                stored.whole_rings.extend(held.iter().cloned());
-            }
             stored.named.extend(held.iter().cloned());
             if !ring.hole {
                 stored.exteriors.push(held.clone());
@@ -379,11 +371,9 @@ fn of_group(
         .iter()
         .map(|region| region_rings(region, sketch))
         .collect::<Option<Vec<_>>>();
-    let named = named.into_iter().flatten().cloned().collect::<HashSet<_>>();
     let mut stored = Stored {
         outline: outline.into_iter().cloned().collect(),
-        whole_rings: named.clone(),
-        named,
+        named: named.into_iter().flatten().cloned().collect(),
         holes: HashSet::new(),
         exteriors: closed
             .iter()
@@ -424,7 +414,6 @@ fn of_open_group(
     let mut stored = Stored {
         outline: HashSet::new(),
         named: HashSet::new(),
-        whole_rings: HashSet::new(),
         holes: HashSet::new(),
         exteriors: Vec::new(),
         picked_holes: Vec::new(),
@@ -449,8 +438,6 @@ fn of_open_group(
             let parts = std::iter::once(&group.region).chain(&group.further);
             for (position, loops) in parts.enumerate() {
                 let first = position == 0;
-                // The further regions compose the first one.
-                let composed = first && !group.further.is_empty();
                 let mut exterior = Vec::new();
                 let mut holes = Vec::new();
                 let mut held = true;
@@ -469,7 +456,7 @@ fn of_open_group(
                         .by_ref()
                         .take(stored_loop.entries.len())
                         .collect::<Vec<_>>();
-                    let (current, whole) = current_curves(
+                    let (current, _) = current_curves(
                         named.iter().flat_map(|curves| {
                             curves
                                 .iter()
@@ -478,9 +465,6 @@ fn of_open_group(
                         }),
                         resolution,
                     );
-                    if whole && !composed {
-                        stored.whole_rings.extend(current.iter().cloned());
-                    }
                     for (entry, mut curves) in stored_loop.entries.iter().zip(named) {
                         curves.retain(|curve| current.contains(curve));
                         stored.absent |= curves.is_empty();
@@ -522,6 +506,8 @@ fn of_open_group(
                 if first {
                     selected_rings.push(rings);
                 }
+                // The further regions compose the first one.
+                let composed = first && !group.further.is_empty();
                 if composed || !held || exterior.len() != 1 {
                     continue;
                 }
@@ -878,8 +864,7 @@ fn own_regions(
 }
 
 /// Whether every held curve of the first stored regions is around `regions`. A
-/// line that only continues one of the curves around them bounds another area,
-/// unless each picked part with this line lost a curve.
+/// line that only continues one of the curves around them bounds another area.
 fn holds_outline(
     regions: &[SketchProfileRegion],
     stored: &Stored,
@@ -892,10 +877,10 @@ fn holds_outline(
         .collect::<Option<Vec<_>>>();
     curves.is_some_and(|curves| {
         let held = curves.into_iter().flatten().collect::<HashSet<_>>();
-        stored.outline.iter().all(|curve| {
-            let along = stored.whole_rings.contains(curve);
-            lies_on(curve, held.iter().copied(), resolution, along)
-        })
+        stored
+            .outline
+            .iter()
+            .all(|curve| lies_on(curve, held.iter().copied(), resolution, true))
     })
 }
 

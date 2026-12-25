@@ -60,7 +60,6 @@ fn stored(outline: &[usize], named: &[usize], closed: &[usize], complete: bool) 
     Stored {
         outline: outline.iter().copied().map(circle).collect(),
         named: named.iter().copied().map(circle).collect(),
-        whole_rings: named.iter().copied().map(circle).collect(),
         holes: HashSet::new(),
         exteriors: outline
             .iter()
@@ -413,8 +412,7 @@ fn regions_that_contradict_open_rings_are_refused() {
 }
 
 /// A stored line that only continues a side of the shown region is around an
-/// area that no region covers. Without a whole ring that names the line, this
-/// area can be gone.
+/// area that no region covers.
 #[test]
 fn a_stored_line_beside_the_shown_region_is_not_around_it() {
     let line = |index: usize, start: (f64, f64), end: (f64, f64)| {
@@ -443,13 +441,6 @@ fn a_stored_line_beside_the_shown_region_is_not_around_it() {
         let checked = check_in(&entities, &[square.to_vec()], &loops(&[0]), rings);
         assert_eq!(matches!(checked, Checked::Assumed(_)), assumed, "{from}");
         assert_eq!(matches!(checked, Checked::Refused), !assumed, "{from}");
-
-        let lost = Stored {
-            whole_rings: square.map(circle).into(),
-            ..stored(&[0, 1, 2, 3, 4], &[0, 1, 2, 3, 4], &[], false)
-        };
-        let checked = check_in(&entities, &[square.to_vec()], &loops(&[0]), lost);
-        assert!(matches!(checked, Checked::Assumed(_)), "{from}");
     }
 }
 
