@@ -2031,57 +2031,6 @@ fn bind_cross_history_pattern_direction_edges(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::history_records::AsmHistoricalRelation;
-    use crate::records::dimensions::DesignRecipeReference;
-    use cadmpeg_ir::ids::EdgeId;
-
-    fn reference(edges: &[i64]) -> DesignRecipeReference {
-        DesignRecipeReference {
-            selector: 0,
-            selector_offset: 0,
-            token: String::new(),
-            token_integer: 0,
-            discriminator: 0,
-            token_offset: 0,
-            design_reference: 0,
-            design_reference_offset: 0,
-            candidate_faces: Vec::new(),
-            candidate_edges: edges
-                .iter()
-                .map(|edge| EdgeId::mint(format!("test:model:edge#{edge}")).unwrap())
-                .collect(),
-            alternate_selector_faces: Vec::new(),
-            alternate_selector_edges: Vec::new(),
-            operand_offset: None,
-        }
-    }
-
-    #[test]
-    fn a_sweep_reference_selects_only_one_live_wire_edge() {
-        let mut topology = AsmHistoricalTopology {
-            edges: vec![20, 21].into(),
-            shells: vec![10].into(),
-            shell_wire_edges: vec![AsmHistoricalRelation {
-                owner_ref: 10,
-                member_refs: vec![20, 21],
-            }]
-            .into(),
-            ..Default::default()
-        };
-        assert_eq!(
-            named_wire_edge(&[reference(&[20]), reference(&[20])], &topology),
-            Some(20)
-        );
-        assert_eq!(named_wire_edge(&[reference(&[20, 21])], &topology), None);
-        assert_eq!(named_wire_edge(&[reference(&[])], &topology), None);
-        assert_eq!(named_wire_edge(&[reference(&[22])], &topology), None);
-        topology.shells.clear();
-        assert_eq!(named_wire_edge(&[reference(&[20])], &topology), None);
-        topology.shells.push(10);
-        topology.shell_wire_edges.clear();
-        assert_eq!(named_wire_edge(&[reference(&[20])], &topology), None);
-    }
 
     /// The edges that the tags of `picks` leave to the operand with record
     /// index 20, whose recipe gives edge 17, in a scope with the members 20

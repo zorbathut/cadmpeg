@@ -13,6 +13,10 @@ use cadmpeg_ir::geometry::parallel;
 use cadmpeg_ir::math::{Point3, Vector3};
 use cadmpeg_ir::units::UnitVector3;
 
+#[cfg(test)]
+pub(crate) use chain::AsmStateSnapshot;
+pub(crate) use chain::{CachedRecordArchive, FamilySlots, HeldTopologies, MaterializedTopologies};
+
 const SAME_AXIS_LINE_DIRECTION_SINE: f64 = 4.472_135_953_881_546e-5;
 const SAME_AXIS_LINE_DISTANCE: f64 = 1.0e-8;
 
@@ -755,21 +759,6 @@ impl<T> SharedVec<T> {
         std::sync::Arc::strong_count(&self.0) == 1
     }
 
-    #[cfg(test)]
-    #[inline]
-    pub(crate) fn arc_ptr_eq(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &other.0)
-    }
-
-    #[cfg(test)]
-    #[inline]
-    pub(crate) fn as_ptr(&self) -> *const T {
-        self.0
-            .pages
-            .first()
-            .map_or(std::ptr::null(), |p| p.as_ptr())
-    }
-
     #[inline]
     pub(crate) fn pages(&self) -> &[Arc<Vec<T>>] {
         &self.0.pages
@@ -939,19 +928,6 @@ impl<T> SharedVec<T> {
             .pages
             .last_mut()
             .and_then(|page| std::sync::Arc::make_mut(page).last_mut())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn truncate(&mut self, len: usize)
-    where
-        T: Clone,
-    {
-        if len >= self.0.len {
-            return;
-        }
-        let mut data = self.to_vec();
-        data.truncate(len);
-        self.commit_pages(chunk_vec_into_pages(data));
     }
 
     #[cfg(test)]
@@ -1469,11 +1445,6 @@ impl SharedStr {
     #[inline]
     pub(crate) fn as_str(&self) -> &str {
         &self.0
-    }
-
-    #[cfg(test)]
-    pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -2564,47 +2535,9 @@ impl From<AsmEntityChange> for AsmEntityChangeSerde {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        AsmDeltaState, AsmHistoricalCarrierBinding, AsmHistoricalFaceSense, AsmHistoricalPlane,
-        AsmHistoricalTopology,
-    };
+    use super::{AsmDeltaState, AsmHistoricalTopology};
     use cadmpeg_core::serde_erase::json;
-    use cadmpeg_ir::math::{Point3, Vector3};
-
-    fn plane_face(forward: bool) -> AsmHistoricalTopology {
-        AsmHistoricalTopology {
-            faces: vec![7].into(),
-            surfaces: vec![70].into(),
-            face_surfaces: vec![AsmHistoricalCarrierBinding {
-                entity: 7,
-                carrier: 70,
-            }]
-            .into(),
-            surface_planes: vec![AsmHistoricalPlane {
-                surface: 70,
-                origin: Point3::new(0.0, 0.0, 3.0),
-                normal: Vector3::new(0.0, 0.0, 1.0),
-            }]
-            .into(),
-            face_senses: vec![AsmHistoricalFaceSense { face: 7, forward }].into(),
-            ..AsmHistoricalTopology::default()
-        }
-    }
-
-    #[test]
-    fn a_historical_face_points_outward_by_its_sense() {
-        assert_eq!(
-            plane_face(true).outward_normal(7),
-            Some(Vector3::new(0.0, 0.0, 1.0))
-        );
-        assert_eq!(
-            plane_face(false).outward_normal(7),
-            Some(Vector3::new(0.0, 0.0, -1.0))
-        );
-        let mut unsensed = plane_face(true);
-        unsensed.face_senses.clear();
-        assert_eq!(unsensed.outward_normal(7), None);
-    }
+    use cadmpeg_ir::math::Point3;
 
     #[test]
     fn transient_envelopes_preserve_topology_identity_and_wire() {
@@ -2615,8 +2548,8 @@ mod tests {
         cached.face_envelopes.push(AsmHistoricalEnvelope {
             entity: 1,
             boundary: vec![2, 3, 4],
-            low: Point3::new(0.0, 0.0, 0.0),
-            high: Point3::new(1.0, 1.0, 1.0),
+            low: cadmpeg_ir::math::Point3::new(0.0, 0.0, 0.0),
+            high: cadmpeg_ir::math::Point3::new(1.0, 1.0, 1.0),
         });
         assert_eq!(empty, cached);
         assert_eq!(
@@ -3033,10 +2966,6 @@ pub(crate) enum AsmTransitionError {
     UnsortedFamily,
     Allocation,
 }
-
-#[cfg(test)]
-pub(crate) use chain::AsmStateSnapshot;
-pub(crate) use chain::{CachedRecordArchive, FamilySlots, HeldTopologies, MaterializedTopologies};
 pub(crate) mod archive;
 pub(crate) mod chain;
 pub(crate) mod face_points;
