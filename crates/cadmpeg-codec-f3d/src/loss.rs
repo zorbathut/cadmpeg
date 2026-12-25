@@ -799,6 +799,9 @@ pub(crate) enum F3dLossCode {
     /// Direction control `1` of a Hole of type version 3 or 4 is read as in the
     /// later versions, as travel along the carrier normal.
     HoleDirectionControlAssumed,
+    /// A Hole whose edge center lies off its face is read as entering where
+    /// the axis of the edge meets the face.
+    HoleEntryOnEdgeAxisAssumed,
     /// A tapped Hole without a thread minor diameter keeps its stored diameter.
     HoleTappedDiameterStored,
     /// A Hole with an absent stored diameter uses its Thread minor diameter as the bore.
@@ -2411,6 +2414,7 @@ impl F3dLossCode {
             Self::HoleStartFaceAssumed => "feature.hole-start-face-assumed",
             Self::HoleEdgeFractionAssumed => "feature.hole-edge-fraction-assumed",
             Self::HoleDirectionControlAssumed => "feature.hole-direction-control-assumed",
+            Self::HoleEntryOnEdgeAxisAssumed => "feature.hole-entry-on-edge-axis-assumed",
             Self::HoleThreadMinorDiameterAssumed => "feature.hole-thread-minor-diameter-assumed",
             Self::HoleTappedDiameterStored => "feature.hole-tapped-diameter-stored",
             Self::HoleTaperTappedBoreCylindrical => "feature.hole-taper-tapped-bore-cylindrical",
@@ -3492,6 +3496,7 @@ impl F3dLossCode {
             | Self::HoleStartFaceAssumed
             | Self::HoleEdgeFractionAssumed
             | Self::HoleDirectionControlAssumed
+            | Self::HoleEntryOnEdgeAxisAssumed
             | Self::HoleTappedDiameterStored
             | Self::HoleThreadMinorDiameterAssumed
             | Self::HoleTaperTappedBoreCylindrical
@@ -4266,6 +4271,7 @@ impl F3dLossCode {
             | Self::HoleStartFaceAssumed
             | Self::HoleEdgeFractionAssumed
             | Self::HoleDirectionControlAssumed
+            | Self::HoleEntryOnEdgeAxisAssumed
             | Self::HoleTappedDiameterStored
             | Self::HoleThreadMinorDiameterAssumed
             | Self::HoleTaperTappedBoreCylindrical
@@ -5223,6 +5229,7 @@ mod tests {
                 "feature.hole-start-face-assumed",
                 "feature.hole-edge-fraction-assumed",
                 "feature.hole-direction-control-assumed",
+                "feature.hole-entry-on-edge-axis-assumed",
                 "feature.hole-tapped-diameter-stored",
                 "feature.hole-thread-minor-diameter-assumed",
                 "feature.hole-taper-tapped-bore-cylindrical",
