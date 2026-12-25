@@ -269,6 +269,15 @@ pub(super) fn creations(
     moves
 }
 
+/// Whether `place` is a cut-and-paste, which gives its occurrence another
+/// owner.
+pub(super) fn is_cut_paste(place: &Place) -> bool {
+    matches!(
+        place.source_settings.get(&cadmpeg_ir::codec_name!("f3d:item_kind")),
+        Some(NativeOption::Text(Dimension::Literal(kind))) if kind.as_str() == "CutPaste"
+    )
+}
+
 /// The name of a component in the browser. A linked design has the display name
 /// of its document, which is its label, over the name that its root component
 /// stores. A label that is the path of the document stands for no display name.
