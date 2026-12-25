@@ -1866,6 +1866,7 @@ mod other_component;
 mod place_in_target;
 mod plane_targets;
 mod profile_place;
+mod separate_sketches;
 mod side_controls;
 mod sketch_operands;
 mod spatial_profile;

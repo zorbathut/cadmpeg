@@ -624,9 +624,17 @@ fn same_sketch_profile_group_composes_merged_regions_and_charges_union_assumptio
     assert!(
         !crate::design::decode::operands::sketch_profiles::composable_sketch_profiles(&[
             first.clone(),
-            other_sketch,
+            other_sketch.clone(),
         ])
     );
+    let separate = crate::design::decode::operands::sketch_profiles::separate_sketch_profiles;
+    assert!(separate(&[first.clone(), other_sketch.clone()]));
+    let mut absent = other_sketch.clone();
+    absent.sketch_absent = true;
+    assert!(!separate(&[first.clone(), absent]));
+    other_sketch.region_selection = None;
+    assert!(!separate(&[first.clone(), other_sketch]));
+    assert!(!separate(&[first.clone(), first.clone()]));
 
     // A same-sketch group where one operand fails to resolve stays Native, and
     // one loss gives the reason.
