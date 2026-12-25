@@ -20,7 +20,6 @@ use crate::records::feature::surface_ops::{
 use crate::records::identity::{Located, ReferenceRun};
 use crate::records::topology::edge_identity::DesignEdgeOperand;
 use crate::test_support::real;
-use cadmpeg_core::serde_erase::json;
 use cadmpeg_ir::design::names::NativeNameValue;
 use cadmpeg_ir::design::selection::{MemberOrder, Selection};
 use cadmpeg_ir::ids::ProductDefinitionId;

@@ -648,13 +648,6 @@ pub(crate) fn project(
     commit_projection(ctx, ir, scope, prepared, losses)
 }
 
-fn history_prefix(definition: &str) -> String {
-    match crate::ids::member_definition_key(definition) {
-        Some(key) => format!("{key}@"),
-        None => document_prefix(definition).to_owned(),
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Part {
     history: usize,
