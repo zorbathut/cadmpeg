@@ -17,6 +17,7 @@ mod labeled_tail;
 mod marked_symmetric_revolve;
 mod point_direction_work_axes;
 mod surfaces;
+mod typed_boolean_revolve;
 
 fn parse_revolve_scope(
     bytes: &[u8],
