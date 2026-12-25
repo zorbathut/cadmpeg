@@ -2458,6 +2458,19 @@ pub(super) fn entities_share_carrier(
     }
 }
 
+/// Whether `left` and `right` are two parts of one line that have no common
+/// part longer than `tolerance`.
+pub(super) fn lie_apart_on_one_line(
+    left: &crate::design::sketches::SketchEntity,
+    right: &crate::design::sketches::SketchEntity,
+    tolerance: f64,
+) -> bool {
+    profile_use_segment(left, false)
+        .zip(profile_use_segment(right, false))
+        .and_then(|(left, right)| collinear_line_segments(&left, &right, tolerance))
+        .is_some_and(|overlap| overlap <= tolerance)
+}
+
 /// One member ring where curves split from a single primary identity are
 /// represented as their shared geometric carrier set.
 pub(super) struct SplitMemberRing {

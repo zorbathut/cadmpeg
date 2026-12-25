@@ -75,7 +75,7 @@ fn stored(outline: &[usize], named: &[usize], closed: &[usize], complete: bool) 
 }
 
 fn check(shown: &PlanarProfileRef, stored: Stored) -> Checked {
-    let entities = CIRCLES
+    let circles = CIRCLES
         .iter()
         .enumerate()
         .map(|(index, ((u, v), radius))| {
@@ -86,18 +86,33 @@ fn check(shown: &PlanarProfileRef, stored: Stored) -> Checked {
             )
         })
         .collect::<Vec<_>>();
+    let loops = (0..LOOPS).map(|index| vec![index]).collect::<Vec<_>>();
+    check_in(&circles, &loops, shown, stored)
+}
+
+/// As [`check`], in a Sketch of `entities` with the given `loops`.
+fn check_in(
+    entities: &[SketchEntity],
+    loops: &[Vec<usize>],
+    shown: &PlanarProfileRef,
+    stored: Stored,
+) -> Checked {
     let sketch = Sketch {
         id: sketch_id(),
         name: None,
         visible: None,
         frame: crate::design::test_support::sketch_frame(),
         origin: None,
-        profiles: (0..LOOPS)
-            .map(|index| {
-                vec![SketchEntityUse {
-                    entity: circle(index),
-                    reversed: false,
-                }]
+        profiles: loops
+            .iter()
+            .map(|curves| {
+                curves
+                    .iter()
+                    .map(|index| SketchEntityUse {
+                        entity: circle(*index),
+                        reversed: false,
+                    })
+                    .collect()
             })
             .collect(),
         native_ref: None,
@@ -106,7 +121,7 @@ fn check(shown: &PlanarProfileRef, stored: Stored) -> Checked {
     let scope_histories = HashMap::new();
     crate::test_support::with_decode_context(|ctx| {
         let resolution = ExtrudeProfileResolution {
-            entities: &entities,
+            entities,
             spatial_sketches: &[],
             spatial_entities: &[],
             histories: &[],
@@ -394,6 +409,39 @@ fn regions_that_contradict_open_rings_are_refused() {
         check(&loops(&[1, 2]), replaced),
         Checked::Assumed(_)
     ));
+}
+
+/// A stored line that only continues a side of the shown region is around an
+/// area that no region covers.
+#[test]
+fn a_stored_line_beside_the_shown_region_is_not_around_it() {
+    let line = |index: usize, start: (f64, f64), end: (f64, f64)| {
+        SketchEntity::new(
+            circle(index),
+            sketch_id(),
+            SketchGeometry::line(Point2::new(start.0, start.1), Point2::new(end.0, end.1)).unwrap(),
+        )
+    };
+    let square = [0, 1, 2, 3];
+    for (from, to, assumed) in [
+        (4.0, 30.0, false),
+        (9.0, 30.0, false),
+        (30.0, 4.0, false),
+        (3.0, 30.0, true),
+        (-5.0, 9.0, true),
+    ] {
+        let entities = [
+            line(0, (0.0, 0.0), (4.0, 0.0)),
+            line(1, (4.0, 0.0), (4.0, 4.0)),
+            line(2, (4.0, 4.0), (0.0, 4.0)),
+            line(3, (0.0, 4.0), (0.0, 0.0)),
+            line(4, (from, 0.0), (to, 0.0)),
+        ];
+        let rings = stored(&[0, 1, 2, 3, 4], &[0, 1, 2, 3, 4], &[], false);
+        let checked = check_in(&entities, &[square.to_vec()], &loops(&[0]), rings);
+        assert_eq!(matches!(checked, Checked::Assumed(_)), assumed, "{from}");
+        assert_eq!(matches!(checked, Checked::Refused), !assumed, "{from}");
+    }
 }
 
 /// The area is left of a stored exterior ring. Each circle runs
