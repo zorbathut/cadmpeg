@@ -38,6 +38,8 @@ use crate::records::topology::construction::DesignConstructionOperandGroup;
 use crate::records::topology::extrude_selection::DesignExtrudeFaceRole;
 use crate::records::topology::face::DesignFaceOperand;
 
+pub(crate) mod profile;
+
 pub(crate) struct Inputs<'a> {
     pub(crate) sketches: &'a [Sketch],
     pub(crate) groups: &'a [DesignConstructionOperandGroup],
@@ -237,19 +239,7 @@ impl Inputs<'_> {
                 }
             }
         }
-        let entered = component_of_context(
-            native_stream(&group.id),
-            places.target.context.as_str(),
-            self.naming_spaces,
-        )
-        .and_then(|component| component.history(document_prefix(&group.id), self.histories))
-        .and_then(|position| {
-            let history = &self.histories[position];
-            Some((
-                history,
-                self.entered_state(extrusion.scope, history, ordinals)?,
-            ))
-        });
+        let entered = self.entered(extrusion.scope, places, ordinals);
         match entered {
             Some(entered) => {
                 self.face_in(entered, extrusion, (group, places, limit), (operand, None))
@@ -356,8 +346,26 @@ impl Inputs<'_> {
         }))
     }
 
-    /// known position. A history to which no scope with a position commits has its
-    /// one state with faces.
+    /// The history of the component that `places` names second, and its state
+    /// before `scope`.
+    fn entered(
+        &self,
+        scope: &DesignParameterScope,
+        places: &LimitPlaces,
+        ordinals: &ScopeOrder<'_>,
+    ) -> Option<(&AsmHistory, &AsmDeltaState)> {
+        let component = component_of_context(
+            native_stream(&scope.id),
+            places.target.context.as_str(),
+            self.naming_spaces,
+        )?;
+        let position = component.history(document_prefix(&scope.id), self.histories)?;
+        let history = &self.histories[position];
+        Some((history, self.entered_state(scope, history, ordinals)?))
+    }
+
+    /// The state of `history` before `scope`. A history to which no scope with a
+    /// known position commits has its one state with faces.
     fn entered_state<'h>(
         &self,
         scope: &DesignParameterScope,
