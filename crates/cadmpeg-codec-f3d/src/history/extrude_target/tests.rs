@@ -18,6 +18,8 @@ use crate::test_support::extrusion::{extrusion, travel};
 use cadmpeg_core::serde_erase::json;
 use cadmpeg_ir::design::ids::SketchId;
 
+mod across_travel;
+
 const LINEAR_TOLERANCE: f64 = 1.0e-8;
 const ANGULAR_TOLERANCE: f64 = 1.0e-9;
 
@@ -239,9 +241,11 @@ fn run_steps(
         mut own_names,
         ..
     } = withdrawals;
+    let normals = HashMap::from([(scope.id.clone(), sketch.frame.normal.get())]);
     let (mut targets, target_losses) = bind(
         std::slice::from_ref(&extrusion),
         &[sketch],
+        &normals,
         &mut Inputs {
             places: &HashMap::new(),
             groups: &groups,
@@ -850,6 +854,7 @@ fn a_target_cap_from_an_earlier_link_of_the_state_chain_selects_the_recipe_face(
     let (mut targets, losses) = bind(
         std::slice::from_ref(&extrusion),
         &[sketch],
+        &HashMap::new(),
         &mut Inputs {
             places: &HashMap::new(),
             groups: &[group],
