@@ -239,7 +239,56 @@ fn one_reader_takes_the_step_of_a_scope_and_of_a_group() {
     let step = read_step(&bytes[relation_at..relation_at + 57], scope.record_index).unwrap();
     assert_eq!(step.flags, [true, false]);
     let construction = read(&bytes, &scope, &occurrences).unwrap();
-    assert_eq!(construction.sources[0].relation, None);
+    let relation = construction.sources[0].relation.as_ref().unwrap();
+    assert_eq!(relation.carrier_reference.target, 800);
+}
+
+/// A relation stores the no-result and rolled-back flags of its item, after
+/// the scope-member byte where the segment has one.
+#[test]
+fn a_suppressed_or_rolled_back_relation_names_the_same_carrier() {
+    let (bytes, scope, occurrences) = fixture(&[(700, Some(IDENTITY))], None, false);
+    let relation_at = usize::try_from(scope.paired_byte_offset()).unwrap() + 11;
+    let flags_at = crate::layout::derived_instance_prefix::REFERENCE_MARKER
+        + crate::layout::derived_instance_reference::LEN;
+    let arena = DecodeArena::new();
+    let policy = DecodePolicy::default();
+    let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, &policy).unwrap();
+    for member_byte in [false, true] {
+        for flags in [[0, 0], [1, 0], [0, 1], [1, 1], [2, 0], [0, 2]] {
+            let mut stored = bytes.clone();
+            let mut length = 57;
+            stored[relation_at + flags_at..relation_at + flags_at + 2].copy_from_slice(&flags);
+            if member_byte {
+                stored.insert(relation_at + flags_at, 1);
+                length += 1;
+            }
+            let admitted = flags.iter().all(|flag| *flag < 2);
+            let step = occurrence_step(
+                &ctx,
+                &stored[relation_at..relation_at + length],
+                scope.record_index,
+                "54F9ACE8-B5B8-4A6E-B582-64F629511DE4",
+            )
+            .unwrap()
+            .map(|step| {
+                let target = step.relation.carrier_reference.target;
+                (target, step.member_byte, step.flags)
+            });
+            let stated = flags.map(|flag| flag == 1);
+            assert_eq!(
+                step,
+                admitted.then_some((800, member_byte, stated)),
+                "{flags:?}"
+            );
+            let construction = read(&stored, &scope, &occurrences).unwrap();
+            let carrier = construction.sources[0]
+                .relation
+                .as_ref()
+                .and_then(|relation| relation.carrier.as_ref());
+            assert_eq!(carrier.is_some(), admitted, "{flags:?}");
+        }
+    }
 }
 
 fn fixture(
