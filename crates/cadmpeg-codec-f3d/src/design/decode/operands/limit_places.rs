@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The components that the termination and profile groups of an Extrude name
+//! The components that the start, termination and profile groups of an Extrude name
 //! ([spec §3.1](https://github.com/cadmpeg/cadmpeg/blob/main/docs/formats/f3d.md#31-design-metadata)).
 
 use std::collections::hash_map::Entry;
@@ -29,7 +29,7 @@ use crate::records::feature::scope::{DesignParameterScope, DesignScopePayloadMut
 use crate::records::mesh::{DesignOccurrenceKey, DesignRelaxedGuidText};
 use crate::records::sketch_placement::SketchPlacementMatrix;
 use crate::records::topology::construction::DesignConstructionOperandGroup;
-use crate::records::topology::extrude_selection::{DesignExtrudeFaceRole, DesignOperandRole};
+use crate::records::topology::extrude_selection::DesignOperandRole;
 
 /// Type of the record between a locator and its occurrence path.
 const PATH_WRAPPER_TYPE_GUID: &str = "FF415D89-A1DB-44AC-B824-E9A772B86ED4";
@@ -46,7 +46,7 @@ pub(crate) struct LimitPlace {
     pub(crate) place: DesignOccurrencePlace,
 }
 
-/// The two places of a termination group that selects a face in another
+/// The two places of a start or termination group that selects a face in another
 /// occurrence than the one that the Extrude works in.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LimitPlaces {
@@ -70,13 +70,13 @@ impl LimitPlaces {
 /// works in.
 #[derive(Debug, Default)]
 pub(crate) struct GroupPlaces {
-    /// The places of each termination group, by group.
+    /// The places of each start or termination group, by group.
     pub(crate) limits: HashMap<String, LimitPlaces>,
     /// The components of each profile group, with the id of the group.
     pub(crate) profiles: Vec<(String, DesignProfilePlaces)>,
 }
 
-/// The places of each termination group with one member whose two locators name
+/// The places of each start or termination group with one member whose two locators name
 /// different occurrences and whose member names the component of the second one,
 /// and the components of each profile group whose two locators name different
 /// components.
@@ -129,8 +129,7 @@ pub(crate) fn state_profiles(
 }
 
 fn selects_limit(group: &DesignConstructionOperandGroup) -> bool {
-    group.extrude_face_role() == Some(DesignExtrudeFaceRole::Termination)
-        && group.members().len() == 1
+    group.extrude_face_role().is_some() && group.members().len() == 1
 }
 
 pub(crate) fn selects_profile(group: &DesignConstructionOperandGroup) -> bool {
@@ -171,8 +170,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Add the places of `group` to `places`, where its two locators name
-    /// different ones: two occurrences for a termination group, two components
-    /// for a profile group.
+    /// different ones: two occurrences for a start or termination group, two
+    /// components for a profile group.
     fn group(&self, group: &DesignConstructionOperandGroup, places: &mut GroupPlaces) {
         let [own, target] = group.frame.auxiliary_records.as_slice() else {
             return;

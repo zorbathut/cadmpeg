@@ -65,6 +65,7 @@ use crate::history::brep_source::{entity_brep_source, historical_brep_source};
 use crate::ids::native_stream;
 use crate::loss::F3dLossCode;
 use crate::records::feature::datum_input::{DesignDatumEntity, DesignDatumEntityKind};
+use crate::records::feature::input_state::DesignInputEntity;
 use crate::records::topology::construction::{
     DesignConstructionOperandGroup, DesignGroupEntity, DesignMemberEvidence,
     DesignUnresolvedMember, DesignUnresolvedMemberReason,
@@ -1481,7 +1482,7 @@ struct OperandSlots<'a> {
     component_bodies: HashMap<OperandKey<'a>, Option<(&'a str, i64)>>,
     /// The BREP stream and the face slot of each Extrude limit in another
     /// component than the one that the Extrude works in.
-    component_faces: HashMap<OperandKey<'a>, (&'a str, i64)>,
+    component_faces: HashMap<OperandKey<'a>, (&'a str, &'a DesignInputEntity)>,
     faces: HashMap<OperandKey<'a>, Option<(Vec<i64>, bool)>>,
     /// Every face operand with face slots of which none carries every
     /// reference of the first prefix operand of its recipe.
@@ -1555,7 +1556,7 @@ impl<'a> OperandSlots<'a> {
                 scope.extrude_limit_faces().iter().map(move |limit| {
                     (
                         (stream, scope.record_index, limit.record_index),
-                        (limit.brep_source.as_str(), limit.face.slot),
+                        (limit.brep_source.as_str(), &limit.face),
                     )
                 })
             })
@@ -3722,22 +3723,23 @@ impl FeatureWalker<'_, '_> {
                 return (entity_brep_source(body.id()) == Some(source))
                     .then(|| (vec![body], Exactness::Derived));
             }
-            // Without a witness, the design does not hold the occurrence of the
-            // limit.
+            // Without the witness of the limit, the design does not hold its
+            // occurrence.
             let limit = u32::try_from(value)
                 .ok()
-                .filter(|_| !asm_slot_direct && pick.witness.is_some())
+                .filter(|_| !asm_slot_direct)
                 .and_then(|record| {
                     let key = (self.stream, self.scope_record_index, record);
                     self.slots.component_faces.get(&key)
-                });
-            if let Some(&(source, slot)) = limit {
+                })
+                .filter(|(_, face)| pick.witness.as_ref() == Some(&face.witness));
+            if let Some(&(source, face)) = limit {
                 let face = self.states.match_slot(
                     stored,
                     self.prefix,
                     Some(source),
                     EntityKind::Face,
-                    slot,
+                    face.slot,
                 )?;
                 return (entity_brep_source(face.id()) == Some(source))
                     .then(|| (vec![face], Exactness::Inferred));
