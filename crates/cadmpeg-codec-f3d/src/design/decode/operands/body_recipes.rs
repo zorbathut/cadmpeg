@@ -38,7 +38,6 @@ pub(crate) fn body_recipe_serialization_form_losses(
     })).collect()
 }
 
-/// Decode whole-body construction operands that contain one persistent body recipe.
 pub(crate) fn decode_body_recipe_operands(
     scan: &ContainerScan,
     scopes: &[DesignParameterScope],
@@ -225,8 +224,6 @@ pub(crate) fn decode_body_recipe_operands(
     let mut owner_counts = HashMap::<String, u32>::new();
     for operand in &out {
         if let Some(count) = owner_counts.get_mut(&operand.id) {
-            // Only a count of exactly one is kept, so a count that cannot
-            // grow further already means more than one.
             if let Some(next) = count.checked_add(1) {
                 *count = next;
             }
@@ -544,8 +541,6 @@ pub(super) fn parse_body_recipe_operand_frame_with_index(
         return None;
     }
     let mut cursor = start.checked_add(25)?;
-    // Each reference consumes 12 bytes; a count the remaining bytes cannot
-    // supply is corrupt and must not reach the allocator.
     if reference_count > bytes.len().checked_sub(cursor)? / 12 {
         return None;
     }
@@ -616,7 +611,6 @@ pub(super) fn parse_body_recipe_operand_frame_with_index(
     .ok()
 }
 
-/// Join body-recipe Design references to solved persistent face tags.
 pub(crate) fn bind_body_recipe_operand_candidates(
     operands: &mut [DesignBodyRecipeOperand],
     recipes: &[ConstructionRecipe],
