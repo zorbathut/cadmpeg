@@ -7286,18 +7286,21 @@ impl CertifiedPiece {
     }
 
     /// Whether two pieces that are not apart meet only where one of them ends,
-    /// or run along each other. A tube proves a meeting only at its ends.
+    /// or run along each other to within `tolerance`. A tube proves a meeting
+    /// only at its ends.
     fn meets_at_ends(&self, other: &Self, tolerance: f64) -> bool {
         let near = |point: Point2, end: Point2| point_distance(point, end) <= tolerance;
         let ends = [self.start(), self.end(), other.start(), other.end()];
         match (self, other) {
-            (Self::Exact(left), Self::Exact(right)) => analytic_segment_intersections(left, right)
-                .is_none_or(|points| {
-                    points
-                        .into_iter()
-                        .flatten()
-                        .all(|point| ends.iter().any(|end| near(point, *end)))
-                }),
+            (Self::Exact(left), Self::Exact(right)) => {
+                collinear_line_segments(left, right, tolerance).is_some()
+                    || analytic_segment_intersections(left, right).is_none_or(|points| {
+                        points
+                            .into_iter()
+                            .flatten()
+                            .all(|point| ends.iter().any(|end| near(point, *end)))
+                    })
+            }
             (Self::Exact(segment), Self::Tube(tube)) | (Self::Tube(tube), Self::Exact(segment)) => {
                 [tube.start, tube.end]
                     .iter()
