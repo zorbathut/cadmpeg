@@ -687,6 +687,7 @@ pub(crate) struct DesignWorkPointPlaneSelection {
     serialization_form: SelectionSerializationForm,
     /// Byte offset of the nested identity record.
     identity_record_offset: u64,
+    /// Serialized primary identity that names the `WorkPlane` scope.
     pub(crate) primary_identity: u64,
     pub(crate) work_plane_scope_record_index: u32,
 }
