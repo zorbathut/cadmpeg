@@ -1207,6 +1207,10 @@ pub(crate) enum F3dLossCode {
     /// whose profile is not known to have no hole, is read as the taper of an
     /// Extrude that adds material.
     FeatureExtrudeToolTaperAssumed,
+    /// A member of an Extrude profile group beside a Sketch-profile operand is
+    /// read as a source of the profile, or a wall location is read as a side of
+    /// the Sketch regions or curves where the profile has further members.
+    FeatureExtrudeProfileMemberAssumed,
     /// An Extrude face profile's inferred face set lists unresolved members in face-slot order.
     FeatureExtrudeProfileFaceOrderAssumed,
     /// An Extrude face profile's end-cap search stopped at a local cap.
@@ -2585,6 +2589,7 @@ impl F3dLossCode {
             Self::FeatureExtrudeSameSideShapeAssumed => "feature.extrude-same-side-shape-assumed",
             Self::FeatureExtrudeZeroSideTaperIgnored => "feature.extrude-zero-side-taper-ignored",
             Self::FeatureExtrudeToolTaperAssumed => "feature.extrude-tool-taper-assumed",
+            Self::FeatureExtrudeProfileMemberAssumed => "feature.extrude-profile-member-assumed",
             Self::FeatureExtrudeProfileFaceOrderAssumed => {
                 "feature.extrude-profile-face-order-assumed"
             }
@@ -3612,6 +3617,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeSameSideShapeAssumed
             | Self::FeatureExtrudeZeroSideTaperIgnored
             | Self::FeatureExtrudeToolTaperAssumed
+            | Self::FeatureExtrudeProfileMemberAssumed
             | Self::FeatureExtrudeProfileFaceOrderAssumed
             | Self::FeatureExtrudeProfileFaceSearchCapped
             | Self::FeatureExtrudeProfileCapFacesInferred
@@ -4357,6 +4363,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudeSameSideShapeAssumed
             | Self::FeatureExtrudeZeroSideTaperIgnored
             | Self::FeatureExtrudeToolTaperAssumed
+            | Self::FeatureExtrudeProfileMemberAssumed
             | Self::FeatureExtrudeProfileFaceOrderAssumed
             | Self::FeatureExtrudeProfileFaceSearchCapped
             | Self::FeatureExtrudeProfileCapFacesInferred
@@ -5322,6 +5329,7 @@ mod tests {
                 "feature.extrude-same-side-shape-assumed",
                 "feature.extrude-zero-side-taper-ignored",
                 "feature.extrude-tool-taper-assumed",
+                "feature.extrude-profile-member-assumed",
                 "feature.extrude-profile-face-order-assumed",
                 "feature.extrude-profile-face-search-capped",
                 "feature.extrude-profile-cap-faces-inferred",
