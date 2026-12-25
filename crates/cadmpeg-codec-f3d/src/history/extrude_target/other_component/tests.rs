@@ -517,6 +517,33 @@ fn the_two_caps_of_a_distance_confirm_the_face_that_starts_it() {
     }
 }
 
+#[test]
+fn equal_faces_of_another_component_end_the_extrude_where_they_share_a_plane() {
+    let mut nodeless = operand();
+    for reference in &mut nodeless.recipe_references[1..] {
+        reference.token = "gone".into();
+    }
+    let mut uncounted = operand();
+    uncounted.recipe_nodes.pop();
+    for operand in [nodeless, uncounted] {
+        for (twin, cap, face) in [
+            (Some(0.0), 7.0, Some((100, true))),
+            (Some(4.0), 7.0, Some((100, false))),
+            (Some(4.0), 11.0, Some((104, false))),
+            (Some(4.0), 6.5, None),
+            (None, 6.5, Some((100, true))),
+        ] {
+            let histories = [other_component_with(twin), own_component(cap)];
+            let faces = run_in(&histories, &mut operand.clone(), 0.0, AUTHORED);
+            let read = faces
+                .iter()
+                .map(|(_, face)| (face.face.slot, face.by_own_name))
+                .collect::<Vec<_>>();
+            assert_eq!(read, Vec::from_iter(face), "{twin:?} {cap}");
+        }
+    }
+}
+
 fn own_body(cap: f64) -> AsmHistory {
     let other = other_component();
     let before = other.topology(&other.states()[0]).unwrap();
