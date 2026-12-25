@@ -1,7 +1,9 @@
 use super::point_data::{PointDataVersion, POINT_DATA_TYPE_GUID};
+use super::point_direction::FrameTail;
 use crate::bytes::property_block::PropertyType;
 use crate::bytes::reference_fields::{read_reference_fields, ReadField};
 use crate::metastream::{next_indexed_record_offset, IndexedRecordOffsets};
+use crate::records::feature::direction_frame::DesignDirectionFrame;
 use crate::records::feature::scope::DesignParameterScope;
 use crate::records::feature::work_axes::{
     AxisCarrierPrefix, AxisCarrierProperty, AxisCarrierPropertyValue, AxisEndpoint,
@@ -389,6 +391,24 @@ impl<'a> Reader<'a> {
         Ok(run)
     }
 
+    /// The frame that the bytes after a complete reference run give.
+    fn frame(
+        &self,
+        current: bool,
+        records: &IndexedRecordOffsets,
+        registrations: WorkAxisRegistrations<'_>,
+    ) -> DesignDirectionFrame {
+        let at = |position: usize| position - self.source.start();
+        let bytes = self.source.window();
+        let tail = at(self.view.position())..at(self.view.end());
+        FrameTail::read(bytes, &tail).placement_frame(
+            bytes,
+            current,
+            records,
+            registrations.entities,
+        )
+    }
+
     fn close(&mut self) -> bool {
         let position = self.view.position();
         if position != self.view.end() {
@@ -445,6 +465,8 @@ fn point_direction(
     reader: &mut Reader<'_>,
     candidate: &mut DesignWorkAxisCandidate,
     version: PointDirectionVersion,
+    records: &IndexedRecordOffsets,
+    registrations: WorkAxisRegistrations<'_>,
 ) -> Result<(), CodecError> {
     if !reader.prefix(
         ctx,
@@ -479,6 +501,11 @@ fn point_direction(
         inputs: AxisReferenceRun::default(),
     });
     let inputs = reader.references(ctx)?;
+    candidate.frame = if inputs.complete() {
+        reader.frame(version.has_settled_tail(), records, registrations)
+    } else {
+        DesignDirectionFrame::Unstated
+    };
     if let Some(DesignWorkAxisSource::PointDirection { inputs: slot, .. }) = &mut candidate.source {
         *slot = inputs;
     }
@@ -492,6 +519,8 @@ fn point_data(
     reading: &mut AxisEndpointReading,
     record_index: u32,
     version: PointDataVersion,
+    records: &IndexedRecordOffsets,
+    registrations: WorkAxisRegistrations<'_>,
 ) -> Result<(), CodecError> {
     if !reader.prefix(ctx, &mut reading.prefix, record_index)? {
         return Ok(());
@@ -536,6 +565,11 @@ fn point_data(
         [ReadField::Absent; 3]
     };
     reading.inputs = reader.references(ctx)?;
+    reading.frame = if reading.inputs.complete() {
+        reader.frame(version.has_settled_tail(), records, registrations)
+    } else {
+        DesignDirectionFrame::Unstated
+    };
     reading.complete = reading.inputs.complete() && reader.failures.is_empty();
     Ok(())
 }
@@ -694,9 +728,16 @@ pub(super) fn decode_work_axis(
                 continue;
             };
             let mut reader = Reader::new(source, start, end)?;
-            if let Err(error) =
-                ctx.run_part(|| point_direction(ctx, &mut reader, &mut candidate, version))?
-            {
+            if let Err(error) = ctx.run_part(|| {
+                point_direction(
+                    ctx,
+                    &mut reader,
+                    &mut candidate,
+                    version,
+                    records,
+                    registrations,
+                )
+            })? {
                 reader.fail(
                     reader.view.position(),
                     reader.view.end(),
@@ -764,7 +805,15 @@ pub(super) fn decode_work_axis(
                         };
                         let mut reader = Reader::new(source, point_start, point_end)?;
                         if let Err(error) = ctx.run_part(|| {
-                            point_data(ctx, &mut reader, &mut reading, target, version)
+                            point_data(
+                                ctx,
+                                &mut reader,
+                                &mut reading,
+                                target,
+                                version,
+                                records,
+                                registrations,
+                            )
                         })? {
                             reader.fail(
                                 reader.view.position(),
