@@ -748,8 +748,6 @@ pub(crate) enum F3dLossCode {
     /// The section of a Sweep with a guide rail is assumed to keep the stated
     /// orientation, without a turn toward the rail.
     FeatureSweepRailTurnAssumed,
-    /// A Sweep whose lead flag is zero is read as one whose lead flag is one.
-    FeatureSweepLeadFlagAssumed,
     FeaturePipePathParameterizationAssumed,
     SurfacePatchInteriorConstraintAssumed,
     SurfacePatchUnnamedGroupsAssumedInactive,
@@ -2345,7 +2343,6 @@ impl F3dLossCode {
             Self::FeatureOutputBodyUnbound => "feature.output-body-unbound",
             Self::FeatureSweepResultModeInferred => "feature.sweep-result-mode-inferred",
             Self::FeatureSweepRailTurnAssumed => "feature.sweep-rail-turn-assumed",
-            Self::FeatureSweepLeadFlagAssumed => "feature.sweep-lead-flag-assumed",
             Self::FeaturePipePathParameterizationAssumed => {
                 "feature.pipe-path-parameterization-assumed"
             }
@@ -3479,7 +3476,6 @@ impl F3dLossCode {
             | Self::FeatureRectangularPatternDirectionRecordDisagrees
             | Self::FeatureSweepResultModeInferred
             | Self::FeatureSweepRailTurnAssumed
-            | Self::FeatureSweepLeadFlagAssumed
             | Self::FeaturePipePathParameterizationAssumed
             | Self::SurfacePatchInteriorConstraintAssumed
             | Self::SurfacePatchUnnamedGroupsAssumedInactive
@@ -4233,7 +4229,6 @@ impl F3dLossCode {
             | Self::FeatureRectangularPatternDirectionRecordDisagrees
             | Self::FeatureSweepResultModeInferred
             | Self::FeatureSweepRailTurnAssumed
-            | Self::FeatureSweepLeadFlagAssumed
             | Self::FeaturePipePathParameterizationAssumed
             | Self::SurfacePatchInteriorConstraintAssumed
             | Self::SurfacePatchUnnamedGroupsAssumedInactive
@@ -5204,7 +5199,6 @@ mod tests {
                 "feature.output-body-unbound",
                 "feature.sweep-result-mode-inferred",
                 "feature.sweep-rail-turn-assumed",
-                "feature.sweep-lead-flag-assumed",
                 "feature.pipe-path-parameterization-assumed",
                 "feature.surface-patch-interior-constraint-assumed",
                 "feature.surface-patch-unnamed-groups-assumed-inactive",
