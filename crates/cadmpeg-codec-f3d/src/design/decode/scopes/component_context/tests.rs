@@ -152,6 +152,7 @@ fn a_scope_belongs_to_the_component_whose_context_names_its_owner_collection() {
     for kind in [
         DesignFeatureKind::Assemble,
         DesignFeatureKind::AsBuilt,
+        DesignFeatureKind::GeometricRelationship,
         DesignFeatureKind::Extrude,
         DesignFeatureKind::BaseFeature,
         DesignFeatureKind::JointOrigin,
