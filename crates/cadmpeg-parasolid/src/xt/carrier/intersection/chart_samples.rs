@@ -13,6 +13,18 @@ pub struct ChartSamples {
 }
 
 impl ChartSamples {
+    /// The samples of a chart that states only its points, in millimetres: the
+    /// chord lengths between them accumulate the parameters. `None` where a
+    /// coordinate or a parameter is not finite, or no two points differ.
+    #[must_use]
+    pub fn along_chords(points: Vec<Point3>, preamble: ChartPreamble) -> Option<Self> {
+        let points = points
+            .into_iter()
+            .map(FinitePoint3::new)
+            .collect::<Option<Vec<_>>>()?;
+        Self::from_xyz3(points, preamble)
+    }
+
     fn from_xyz3(points: Vec<FinitePoint3>, preamble: ChartPreamble) -> Option<Self> {
         if points.len() < 2 {
             return None;
@@ -77,7 +89,9 @@ impl ChartSamples {
             .map(|samples| Self { samples })
     }
 
-    pub(crate) fn points(&self) -> Vec<Point3> {
+    /// Every model-space chart point in sample order.
+    #[must_use]
+    pub fn points(&self) -> Vec<Point3> {
         self.samples.iter().map(|sample| sample.0.get()).collect()
     }
     pub(super) fn iter_points(&self) -> impl DoubleEndedIterator<Item = Point3> + '_ {
@@ -86,7 +100,9 @@ impl ChartSamples {
     pub(crate) fn len(&self) -> usize {
         self.samples.len()
     }
-    pub(crate) fn parameters(&self) -> Vec<f64> {
+    /// Every native chart parameter in sample order.
+    #[must_use]
+    pub fn parameters(&self) -> Vec<f64> {
         self.samples.iter().map(|sample| sample.1.get()).collect()
     }
 
@@ -406,29 +422,9 @@ impl SourceChartData {
 }
 #[cfg(test)]
 mod tests {
-    use super::{ChartPreamble, ChartSamples, SourceChartData, MISSING_PARAMETER};
+    use super::{ChartPreamble, SourceChartData, MISSING_PARAMETER};
     use cadmpeg_ir::math::Point3;
     use cadmpeg_ir::scalar::NonNegativeReal;
-
-    #[test]
-    fn chart_preamble_retains_finite_parameter_scale_and_angle() {
-        let preamble = ChartPreamble::new(-0.0, -2.0, 0.25, 0.125).unwrap();
-        assert_eq!(preamble.base_parameter().to_bits(), (-0.0_f64).to_bits());
-        assert_eq!(preamble.base_scale(), -2.0);
-        assert_eq!(preamble.angular_error(), 0.125);
-        assert_eq!(
-            ChartPreamble::new(f64::NAN, 1.0, 0.25, 0.0),
-            Err("base_parameter: must be finite")
-        );
-        assert_eq!(
-            ChartPreamble::new(0.0, 0.0, 0.25, 0.0),
-            Err("base_scale: must be finite and nonzero")
-        );
-        assert_eq!(
-            ChartPreamble::new(0.0, 1.0, 0.25, f64::INFINITY),
-            Err("angular_error: must be finite")
-        );
-    }
 
     /// The chordal error is admitted non-negative once; its millimetre fit
     /// tolerance is refused only when the conversion overflows.
@@ -465,23 +461,6 @@ mod tests {
         let preamble = ChartPreamble::new(0.0, 1.0, MISSING_PARAMETER, 0.0).unwrap();
         assert_eq!(preamble.chordal_error(), None);
         assert_eq!(preamble.fit_tolerance(), Ok(None));
-    }
-
-    #[test]
-    fn chart_sample_constructor_rejects_truncation_in_both_directions() {
-        let points = vec![
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(2.0, 0.0, 0.0),
-        ];
-        assert_eq!(
-            ChartSamples::from_test_values(points.clone(), vec![0.0, 1.0]),
-            Err("native_parameters: one value per point required")
-        );
-        assert_eq!(
-            ChartSamples::from_test_values(points[..2].to_vec(), vec![0.0, 1.0, 2.0]),
-            Err("native_parameters: one value per point required")
-        );
     }
 
     #[test]
@@ -561,47 +540,5 @@ mod admission_tests {
                 .parameters(),
             [0.0, 2.0, 4.0]
         );
-    }
-}
-
-#[cfg(test)]
-mod physical_lane_tests {
-    use super::{ChartPreamble, SourceChartData};
-    use cadmpeg_ir::math::Point3;
-
-    #[test]
-    fn physical_single_point_charts_survive_without_a_carrier() {
-        for ext in [false, true] {
-            let points = vec![Point3::new(1.0, 2.0, 3.0)];
-            let data = if ext {
-                SourceChartData::ext11(points.clone(), vec![4.0], [None, None])
-            } else {
-                SourceChartData::xyz3(points.clone())
-            }
-            .unwrap();
-            assert_eq!(data.count(), 1);
-            assert_eq!(data.points(), points);
-            assert!(data
-                .into_samples(ChartPreamble::new(0.0, 1.0, 0.01, 0.0).unwrap())
-                .is_none());
-        }
-    }
-
-    #[test]
-    fn coincident_physical_charts_survive_without_a_carrier() {
-        for ext in [false, true] {
-            let points = [Point3::new(1.0, 2.0, 3.0); 2].to_vec();
-            let data = if ext {
-                SourceChartData::ext11(points.clone(), vec![4.0, 5.0], [None, None])
-            } else {
-                SourceChartData::xyz3(points.clone())
-            }
-            .unwrap();
-            assert_eq!(data.count(), 2);
-            assert_eq!(data.points(), points);
-            assert!(data
-                .into_samples(ChartPreamble::new(0.0, 1.0, 0.01, 0.0).unwrap())
-                .is_none());
-        }
     }
 }

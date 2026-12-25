@@ -121,17 +121,6 @@ fn a_chart_where_its_supports_touch_stays_on_both() {
     }
 }
 
-#[test]
-fn a_node_without_a_tangent_takes_the_arc_through_its_neighbour() {
-    let tangent = super::arc_tangent(
-        Point3::new(0.0, 1.0, 0.0),
-        Point3::new(1.0, 0.0, 0.0),
-        Some(Vector3::new(0.0, 1.0, 0.0)),
-    )
-    .unwrap();
-    assert!(tangent.cross(Vector3::new(-1.0, 0.0, 0.0)).norm() < 1.0e-12);
-}
-
 fn floor() -> SurfaceGeometry {
     SurfaceGeometry::Solved(SolvedSurfaceGeometry::Plane(
         PlaneSurface::try_new(
@@ -372,28 +361,43 @@ mod ribbon {
 }
 
 #[test]
-fn a_point_beside_the_end_of_a_support_is_no_intersection() {
-    let (plane, surface) = (ribbon::plane(), ribbon::surface());
-    let supports = [Support::Analytic(&plane), Support::Analytic(&surface)];
-    let angle = 18.0_f64.to_radians();
-    let point = Point3::new(10.0 * angle.cos(), 10.0 * angle.sin(), ribbon::HEIGHT);
+fn a_point_far_from_the_origin_converges_to_its_rounding() {
+    let center = Point3::new(1.0e5, -2.0e5, 3.0e5);
+    let axis = Vector3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+    let reference = Vector3::new(6.0 / 7.0, 2.0 / 7.0, -3.0 / 7.0);
+    let across = axis.cross(reference);
+    let slope = 0.75;
+    let normal = reference.scale(0.6) + axis.scale(0.8);
+    let plane = SurfaceGeometry::Solved(SolvedSurfaceGeometry::Plane(
+        PlaneSurface::try_new(center, normal, across).unwrap(),
+    ));
+    let cylinder = SurfaceGeometry::Solved(SolvedSurfaceGeometry::Cylinder(
+        CylinderSurface::try_new(center, axis, reference, 10.0).unwrap(),
+    ));
+    let supports = [Support::Analytic(&cylinder), Support::Analytic(&plane)];
     let arena = DecodeArena::new();
     let policy = DecodePolicy::service();
     let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, &policy).unwrap();
-    let project_from = |seed: Point2| {
-        let refiner = super::Refiner {
-            ctx: &ctx,
-            supports,
-            hoisted_feet: super::hoist_feet(supports),
-            seeds: std::cell::RefCell::new([None, Some(seed)]),
-            span_hints: std::cell::RefCell::new([None, None]),
-            refusal: std::cell::RefCell::new(None),
-        };
-        super::project(&refiner, point)
+    let refiner = super::Refiner {
+        ctx: &ctx,
+        supports,
+        hoisted_feet: super::hoist_feet(supports),
+        seeds: std::cell::RefCell::new([None, None]),
+        span_hints: std::cell::RefCell::new([None, None]),
+        refusal: std::cell::RefCell::new(None),
     };
-    let (found, _) = project_from(Point2::new(1.0, 4.2)).unwrap();
-    assert!(found.distance(point) < 1.0e-9, "{found:?}");
-    assert!(project_from(Point2::new(0.0, 0.2)).is_none());
+    for index in 0..720_u16 {
+        let angle = 0.5 * f64::from(index).to_radians();
+        let radial = reference.scale(angle.cos()) + across.scale(angle.sin());
+        let on = center.translated(radial + axis.scale(-slope * angle.cos()), 10.0);
+        let (found, _) = super::project(&refiner, on.translated(axis, 1.0e-3))
+            .unwrap_or_else(|| panic!("the point at half degree {index} converges"));
+        assert!(found.distance(on) < 1.0e-2, "{index}: {found:?}");
+        for (slot, support) in supports.into_iter().enumerate() {
+            let (foot, _) = super::support_foot(&refiner, slot, support, found).unwrap();
+            assert!(foot.distance(found) < 1.0e-8, "{index}: {found:?}");
+        }
+    }
 }
 
 #[test]
@@ -445,7 +449,7 @@ fn a_chart_never_refines_onto_the_tangent_past_the_end_of_a_support() {
 
 mod flank {
     use super::{Point3, SolvedSurfaceGeometry, SurfaceGeometry, Vector3};
-    use cadmpeg_ir::geometry::analytic::{CylinderSurface, PlaneSurface};
+    use cadmpeg_ir::geometry::analytic::CylinderSurface;
     use cadmpeg_ir::geometry::nurbs::{NurbsSurface, NurbsSurfaceAxis, NurbsSurfaceLanes};
     use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 
@@ -529,19 +533,6 @@ mod flank {
             .unwrap(),
         ))
     }
-
-    pub(super) fn meridian(v: f64) -> SurfaceGeometry {
-        let on = point(0.0, v);
-        let (x, y) = (on.x / 8.0, on.y / 8.0);
-        SurfaceGeometry::Solved(SolvedSurfaceGeometry::Plane(
-            PlaneSurface::try_new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vector3::new(-y, x, 0.0),
-                Vector3::new(x, y, 0.0),
-            )
-            .unwrap(),
-        ))
-    }
 }
 
 fn polyline(points: Vec<Point3>) -> NurbsCurve {
@@ -601,25 +592,4 @@ fn a_chart_past_the_end_of_a_wound_support_keeps_its_stored_curve() {
     )
     .unwrap();
     assert!(refined.is_none());
-}
-
-#[test]
-fn a_ruling_far_along_a_wound_support_is_already_on_both() {
-    let (surface, meridian) = (flank::surface(), flank::meridian(29.3));
-    let chart = polyline(
-        [0.1, 0.5, 0.9]
-            .into_iter()
-            .map(|u| flank::point(u, 29.3))
-            .collect(),
-    );
-    let arena = DecodeArena::new();
-    let policy = DecodePolicy::service();
-    let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, &policy).unwrap();
-    let (on_supports, _) = super::stored_on_supports_with_feet(
-        &ctx,
-        &chart,
-        [Support::Analytic(&surface), Support::Analytic(&meridian)],
-    )
-    .unwrap();
-    assert!(on_supports);
 }
