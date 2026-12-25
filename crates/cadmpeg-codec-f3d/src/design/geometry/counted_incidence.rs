@@ -13,8 +13,8 @@ use cadmpeg_core::decode::DecodeContext;
 use cadmpeg_ir::design::ids::SketchEntityId;
 use cadmpeg_ir::design::ops::sketch::PlanarCurve;
 use cadmpeg_ir::geometry::nurbs::crossings::PlanarSpans;
-use cadmpeg_ir::math::planar::line_projection_parameter;
 use cadmpeg_ir::math::planar::segment::PlanarSegment;
+use cadmpeg_ir::math::planar::{line_circle_touch, line_projection_parameter};
 
 use std::collections::HashSet;
 use std::f64::consts::TAU;
@@ -213,6 +213,25 @@ fn ring_holds_with_seams(
                 return Ok(false);
             };
             pieces = with_seams;
+        }
+        if usize::try_from(*count).ok() != Some(pieces.ranges.len()) {
+            let crossings = cuts.len();
+            for (other_index, other) in entries.iter().enumerate() {
+                if let (
+                    true,
+                    ArrangementCurveKind::Analytic(left),
+                    ArrangementCurveKind::Analytic(right),
+                ) = (other_index != curve_index, &entries[curve_index], other)
+                {
+                    collect_touching_ends(left, right, tolerance, &mut cuts);
+                }
+            }
+            if cuts.len() > crossings {
+                let Some(with_ends) = CurvePieces::of(curves[curve_index], &cuts, tolerance) else {
+                    return Ok(false);
+                };
+                pieces = with_ends;
+            }
         }
         let Some(piece) = pieces.numbered(*ordinal, *count) else {
             return Ok(false);
@@ -462,6 +481,82 @@ fn collect_crossing_cuts(
 ) {
     let right = ArrangementCurveKind::Analytic(*right);
     ArrangementCurveKind::Analytic(*left).meet(&right, tolerance, cuts);
+}
+
+/// Collect the ends of `right` that lie on `left` within `tolerance`, where no
+/// crossing of the two is found. The end of an arc that touches a line can miss
+/// the line by the rounding of its center and radius.
+fn collect_touching_ends(
+    left: &PlanarSegment,
+    right: &PlanarSegment,
+    tolerance: f64,
+    cuts: &mut Vec<Point2>,
+) {
+    if let PlanarSegment::Arc {
+        start_angle,
+        end_angle,
+        ..
+    } = right
+    {
+        if (end_angle - start_angle).abs() >= TAU - FULL_CIRCLE_SPAN_TOLERANCE {
+            return;
+        }
+    }
+    let mut crossings = Vec::new();
+    collect_crossing_cuts(left, right, tolerance, &mut crossings);
+    if crossings.is_empty() {
+        let (start, end) = right.ends();
+        cuts.extend(
+            [start, end]
+                .into_iter()
+                .filter(|point| left.distance(*point) <= tolerance),
+        );
+    }
+}
+
+/// Collect the points where `right` divides `left` when distances up to
+/// `tolerance` count as none: the one point where a line touches a circle, else
+/// the crossings and the ends of `right` on `left`.
+fn collect_near_cuts(
+    left: &PlanarSegment,
+    right: &PlanarSegment,
+    tolerance: f64,
+    cuts: &mut Vec<Point2>,
+) {
+    if let Some(point) = whole_circle_touch(left, right, tolerance) {
+        cuts.push(point);
+        return;
+    }
+    collect_crossing_cuts(left, right, tolerance, cuts);
+    collect_touching_ends(left, right, tolerance, cuts);
+}
+
+/// Where a line touches a whole circle within `tolerance`. By the rounding of
+/// the circle the line can miss it or cross it at two points near each other.
+fn whole_circle_touch(
+    left: &PlanarSegment,
+    right: &PlanarSegment,
+    tolerance: f64,
+) -> Option<Point2> {
+    let ((PlanarSegment::Line { start, end }, circle)
+    | (circle, PlanarSegment::Line { start, end })) = (left, right)
+    else {
+        return None;
+    };
+    let PlanarSegment::Arc {
+        center,
+        radius,
+        start_angle,
+        end_angle,
+    } = circle
+    else {
+        return None;
+    };
+    if (end_angle - start_angle).abs() < TAU - FULL_CIRCLE_SPAN_TOLERANCE {
+        return None;
+    }
+    let (along, point) = line_circle_touch(*start, *end, *center, radius.get(), tolerance)?;
+    (0.0..=1.0).contains(&along.get()).then(|| point.get())
 }
 
 /// The whole line, arc, or circle of `entity`. `None` for any other curve.
