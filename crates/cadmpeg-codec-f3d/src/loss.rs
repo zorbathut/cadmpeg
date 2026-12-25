@@ -60,6 +60,12 @@ pub(crate) enum F3dLossCode {
     SettingsUpAxisRecordZeroAssumed,
     DraftPartingControlsPartial,
     DraftNeutralAnchorAssumed,
+    /// The flip and the mode of a `Draft` are not read, and it is stated without
+    /// a flip and with one angle.
+    DraftSidesAssumed,
+    /// A `Draft` of an earlier type version sets the flipped Boolean or a
+    /// two-sided mode, which are read as in the later versions.
+    DraftEarlierControlAssumed,
     ContourVectorOwnerDistanceRoleAssumed,
     ContourOwnerVectorDirectionAssumed,
     ContourSettingsRuleReferenceAssumed,
@@ -1947,6 +1953,8 @@ impl F3dLossCode {
             Self::SettingsUpAxisRecordZeroAssumed => "settings.up-axis-record-zero-assumed",
             Self::DraftPartingControlsPartial => "feature.draft-parting-controls-partial",
             Self::DraftNeutralAnchorAssumed => "feature.draft-neutral-anchor-assumed",
+            Self::DraftSidesAssumed => "feature.draft-sides-assumed",
+            Self::DraftEarlierControlAssumed => "feature.draft-earlier-control-assumed",
             Self::ContourVectorOwnerDistanceRoleAssumed => {
                 "feature.contour-vector-owner-distance-role-assumed"
             }
@@ -3136,6 +3144,8 @@ impl F3dLossCode {
             | Self::EdgeTangentDatumAssumed
             | Self::DraftPartingControlsPartial
             | Self::DraftNeutralAnchorAssumed
+            | Self::DraftSidesAssumed
+            | Self::DraftEarlierControlAssumed
             | Self::ContourVectorOwnerDistanceRoleAssumed
             | Self::ContourOwnerVectorDirectionAssumed
             | Self::ContourSettingsRuleReferenceAssumed
@@ -3985,6 +3995,8 @@ impl F3dLossCode {
             | Self::EdgeTangentDatumAssumed
             | Self::DraftPartingControlsPartial
             | Self::DraftNeutralAnchorAssumed
+            | Self::DraftSidesAssumed
+            | Self::DraftEarlierControlAssumed
             | Self::ContourVectorOwnerDistanceRoleAssumed
             | Self::ContourOwnerVectorDirectionAssumed
             | Self::ContourSettingsRuleReferenceAssumed
@@ -4892,6 +4904,8 @@ mod tests {
                 "settings.up-axis-record-zero-assumed",
                 "feature.draft-parting-controls-partial",
                 "feature.draft-neutral-anchor-assumed",
+                "feature.draft-sides-assumed",
+                "feature.draft-earlier-control-assumed",
                 "feature.contour-vector-owner-distance-role-assumed",
                 "feature.contour-owner-vector-direction-assumed",
                 "feature.contour-settings-rule-reference-assumed",
