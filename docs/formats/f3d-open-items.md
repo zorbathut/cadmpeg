@@ -4419,15 +4419,15 @@ A compact Sketch-point termination of an Extrude is tracked in DR-480.
 
 ### DR-487. DerivedInstance context transform and auxiliary fields
 
-**Question.** What are the roles of the prologue reference, the transform after the primary relation and the trailing GUID, and how do the auxiliary operand-path locators qualify the derivation source?
+**Question.** In a `DerivedInstance` scope whose prologue reference names no component-mirror item, what are the roles of the prologue reference, the transform after the primary relation and the trailing GUID, and how do the auxiliary operand-path locators qualify the derivation source?
 
-**Known.** The counted prefix has an ordered source placement run, an auxiliary pair run and an independently ordered repeated run of the pairs' relation references. A primary relation follows four zero bytes. A one-byte marker, an independent identity selector or sixteen-scalar matrix, an LP-UTF16 GUID and three zero bytes close the prefix. Auxiliary targets occupy eight bytes and can exceed a 32-bit record index. Typed references retain their inline GUIDs; typed auxiliary references identify operand-path locators.
+**Known.** The counted prefix has an ordered source placement run, an auxiliary pair run and an independently ordered repeated run of the pairs' relation references. A primary relation follows four zero bytes. A one-byte marker, an independent identity selector or sixteen-scalar matrix, an LP-UTF16 GUID and three zero bytes close the prefix. Auxiliary targets occupy eight bytes and can exceed a 32-bit record index. Typed references retain their inline GUIDs; typed auxiliary references identify operand-path locators. `f3d.md` §3.1 "**Component mirror.**" gives these fields for a step of a component-mirror item.
 
-**Need.** Paired saves that vary the derivation context and each auxiliary target independently.
+**Need.** Paired saves without a component mirror that vary the derivation context and each auxiliary target independently.
 
 **Conflict.** None.
 
-**Note.** All fields remain native. The second matrix is not composed into the neutral source occurrence pose; an explicit matrix reports `feature.derived-instance-context-transform-assumed`.
+**Note.** All fields remain native. The second matrix is not composed into the neutral source occurrence pose; an explicit matrix reports `feature.derived-instance-context-transform-assumed`, except in a step of a component-mirror item.
 
 ### DR-620. Partial Sweep sections and controls
 
@@ -5359,6 +5359,18 @@ A role-`0x4` group at the start of the ordered-reference table can thus hold bod
 **Need.** A Form save of a T-spline body with a mirror symmetry and Isolate Symmetry on two face pairs, and one with a circular symmetry and Isolate Symmetry on one face, each compared with the save before the change.
 
 **Note.** The decoder retains `105isolate` as an untyped record and reports `tspline.record-untyped`.
+
+### DR-4625. Frame and selection of a component-mirror plane
+
+**Question.** Which component holds the axes of the plane frame of a component-mirror item whose seed is not directly in the root component, along which own axis is the definition of the copy reversed for each direction of the plane, and what does the placement path name when the user selects a planar face?
+
+**Known.** `f3d.md` §3.1 "**Component mirror.**" gives the item, the plane frame and the placements of the seed and the copy. When the root contains the seed, the frame is in the axes of the root. For a plane normal to the x axis and a seed without a rotation, the definition of the copy is reversed along its own z axis. The placement path names an origin plane or a `WorkPlane` by its tracked entity identity.
+
+**Need.** Component mirrors inside a subcomponent that is rotated about its origin; mirrors of a rotated component; mirrors across the XY and the XZ plane; and a mirror across a planar face.
+
+**Conflict.** None.
+
+**Note.** The decoder reads the frame in the component that contains the seed. It reports `feature.mirror-plane-frame-assumed` where the axes of the seed and the copy do not confirm the plane. A plane whose identity does not resolve keeps a native pick with the point and the normal of the frame.
 
 ### DR-4369. Source of a projection whose recipe names no single model entity
 
