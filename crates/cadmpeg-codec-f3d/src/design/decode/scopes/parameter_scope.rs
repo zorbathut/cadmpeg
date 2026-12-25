@@ -7,39 +7,33 @@ pub(crate) fn scan_kind(guid: &str) -> Option<crate::records::feature::scope::De
     family::from_type_guid(guid)
 }
 
-use crate::bytes::lp_utf16_bounded;
-use cadmpeg_core::decode::u64_from_index;
-use cadmpeg_core::parallelism::Schedule;
-
 use super::assembly_alignment::exact_assembly_alignment_with_types;
-use super::axial_assembly::bind_axial_assembly_operand_targets;
-use super::axial_assembly::bind_joint_origin_frames_from_assemblies;
-use super::axial_assembly::fill_identity_joint_origins;
+use super::axial_assembly::{
+    bind_axial_assembly_operand_targets, bind_joint_origin_frames_from_assemblies,
+    fill_identity_joint_origins,
+};
 use super::base_feature::{
     exact_base_feature_construction, timeline_body_owners, timeline_owned_base_feature,
     TimelineBodyOwner,
 };
 use super::chamfer_set::{chamfer_set_list, ChamferVersions};
 use super::chamfer_specification::chamfer_specification;
-use super::coil::bind_coil_extent_from_parameters;
-use super::coil::exact_coil_discriminators;
-use super::coil::exact_coil_placement;
-use super::coil::exact_scope_coil_transform;
+use super::coil::{
+    bind_coil_extent_from_parameters, exact_coil_discriminators, exact_coil_placement,
+    exact_scope_coil_transform,
+};
 use super::combine::{exact_combine_operation, ListForm};
-use super::component_constructions::bind_component_pattern_occurrences;
-use super::component_constructions::component_insert_construction;
-use super::component_constructions::exact_copy_paste_component_operation;
+use super::component_constructions::{
+    bind_component_pattern_occurrences, component_insert_construction,
+    exact_copy_paste_component_operation,
+};
 use super::copy_paste_bodies::exact_copy_paste_bodies_operation;
 use super::derived_instance;
-use super::direct_face::exact_axis_owner_scale;
-use super::direct_face::exact_direct_face_operation;
-use super::direct_face::exact_modify_operation;
-use super::direct_face::exact_move_face_operation;
-use super::direct_face::exact_move_operation;
-use super::direct_face::exact_scale_operation;
-use super::direct_face::marked_move_transform_loss;
-use super::direct_face::move_transform_prefix_losses;
-use super::direct_face::move_transform_references_loss;
+use super::direct_face::{
+    exact_axis_owner_scale, exact_direct_face_operation, exact_modify_operation,
+    exact_move_face_operation, exact_move_operation, exact_scale_operation,
+    marked_move_transform_loss, move_transform_prefix_losses, move_transform_references_loss,
+};
 use super::draft::{earlier_draft_control_loss, exact_draft_operation_with_owners};
 use super::emboss::exact_emboss_construction;
 use super::extrude::place_words::exact_extrude_target_words;
@@ -49,30 +43,29 @@ use super::extrude::{
     exact_extrude_prologue_with_canonical_length, exact_typed_extrude_prologue, ExtrudeScopeSpan,
 };
 use super::fillet_set::fillet_set_list;
-use super::fixed_parameters::exact_fixed_chamfer_parameters;
-use super::fixed_parameters::exact_fixed_extrude_parameters;
-use super::fixed_parameters::exact_fixed_fillet_parameters;
+use super::fixed_parameters::{
+    exact_fixed_chamfer_parameters, exact_fixed_extrude_parameters, exact_fixed_fillet_parameters,
+};
+use super::full_round::full_round_list;
 use super::hole::exact_hole_construction;
 use super::path_feature::{
     exact_path_feature_construction, loft_end_condition_loss, loft_lists_loss,
     loft_merge_flag_loss, marker_one_revolve_assumed_length, referenced_revolve_reference_loss,
     three_flag_loft_settings_loss,
 };
-use super::pattern::exact_circular_pattern_construction_with_owners;
-use super::pattern::exact_rectangular_pattern_construction;
+use super::pattern::{
+    exact_circular_pattern_construction_with_owners, exact_rectangular_pattern_construction,
+};
 use super::point_data::exact_work_point_construction;
 use super::replace_face::exact_replace_face_operation;
-use super::sheet_metal::exact_base_flange_operation;
-use super::sheet_metal::exact_edge_flange_operation;
-use super::sheet_metal::flange_side;
 use super::sheet_metal::hem::{bind_hem_operation_from_parameters, HEM_GUID};
+use super::sheet_metal::{exact_base_flange_operation, exact_edge_flange_operation, flange_side};
 use super::solid_primitive::exact_solid_primitive;
 use super::surface_ruled::exact_ruled_surface_operation;
-use super::surfaces::exact_surface_extend_operation;
-use super::surfaces::exact_surface_offset_operation;
-use super::surfaces::exact_surface_stitch_operation;
-use super::surfaces::exact_surface_untrim_operation;
-use super::surfaces::surface_extend_loss;
+use super::surfaces::{
+    exact_surface_extend_operation, exact_surface_offset_operation, exact_surface_stitch_operation,
+    exact_surface_untrim_operation, surface_extend_loss,
+};
 use super::thicken_shell::exact_thicken_operation;
 use super::thread::{
     exact_thread_construction, thread_construction_loss, thread_full_length_loss,
@@ -82,33 +75,33 @@ use super::work_geometry::{
     direct_joint_origin_frame, exact_joint_origin_frame, exact_work_plane_frame,
     ScopePlacementFrame,
 };
-use crate::bytes::lp_ascii_filtered_view;
 use crate::bytes::property_block::PropertyBlock;
+use crate::bytes::{lp_ascii_filtered_view, lp_utf16_bounded};
 use crate::container::ContainerScan;
 use crate::design::decode::assembly::exact_legacy_as_built_421_operands;
 use crate::design::decode::body_consumers::EXTRUDE_TYPE_GUID;
 use crate::design::decode::canvas::typed_canvas_reference;
 use crate::design::decode::operands::construction_groups::RecordFrame;
 use crate::design::decode::text::design_record_id;
-use crate::design::design_feature_family;
-use crate::design::DesignFeatureFamily;
+use crate::design::{design_feature_family, DesignFeatureFamily};
 use crate::ids;
 use crate::ids::native_stream;
-use crate::layout::canvas_scope_tail_98 as canvas_tail;
-use crate::layout::canvas_scope_typed_tail as typed_canvas_tail;
-use crate::layout::marked_reciprocal_hole_tail_end as marked_tail_end;
-use crate::layout::named_parameter_scope_tail as named_tail;
-use crate::layout::reciprocal_hole_tail as hole_tail;
-use crate::layout::typed_reference_parameter_scope_tail as typed_tail;
+use crate::layout::{
+    canvas_scope_tail_98 as canvas_tail, canvas_scope_typed_tail as typed_canvas_tail,
+    marked_reciprocal_hole_tail_end as marked_tail_end, named_parameter_scope_tail as named_tail,
+    reciprocal_hole_tail as hole_tail, typed_reference_parameter_scope_tail as typed_tail,
+};
 use crate::metastream::IndexedRecordOffsets;
+use crate::records::feature::scope::DesignParameterScope;
 use crate::records::feature::scope_layout::{
     fixed_tail_previous_history_offset, parameter_scope_tail_length_is_valid, sole,
     typed_scope_previous_history_offset, OptionalTailReference, OrdinaryRigidGroupTail,
     RigidGroupLayout, TYPED_CLOSING_REFERENCE_EXTRA,
 };
-use crate::records::feature::{assembly, coil, direct_face, scope, scope::DesignParameterScope};
+use crate::records::feature::{assembly, coil, direct_face, scope};
 use cadmpeg_core::container::ContainerRole;
-use cadmpeg_core::decode::{DecodeContext, View};
+use cadmpeg_core::decode::{u64_from_index, DecodeContext, View};
+use cadmpeg_core::parallelism::Schedule;
 use cadmpeg_core::CodecError;
 use std::collections::{HashMap, HashSet};
 
@@ -1146,11 +1139,23 @@ fn decode_header_chunk(
                     }
                     sets
                 });
+            let full_rounds = full_round_list(bytes, records, &scope);
+            if full_rounds.is_some() {
+                losses.push(crate::loss::F3dLossCode::FeatureFilletFullRoundFieldsOpen.note(format!(
+                    "Fillet {} is a full round; the native record keeps the identity references, the tail reference, the word, and the scalar of its selections, and its stored side faces are read as the automatic sides (DR-4212).",
+                    scope.id
+                )));
+            }
             if let scope::DesignScopePayloadMut::Fillet(slot) = scope.payload_mut() {
-                *slot = crate::records::feature::fillet_set::DesignFilletScope::admit(
-                    construction,
-                    sets,
-                );
+                *slot = match full_rounds {
+                    Some(list) => {
+                        crate::records::feature::fillet_set::DesignFilletScope::full_rounds(list)
+                    }
+                    None => crate::records::feature::fillet_set::DesignFilletScope::admit(
+                        construction,
+                        sets,
+                    ),
+                };
             }
         }
         {

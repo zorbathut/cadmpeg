@@ -146,7 +146,7 @@ use crate::records::feature::scope::DesignScopeTailFlags;
 
 use super::records::Records;
 use super::Walk as Inputs;
-use crate::ids::document_prefix;
+use crate::ids::{document_prefix, history_prefix};
 
 use super::stored::consumed;
 use steps::{Change, Current, Source, StepStop, Stepper, Steps, Target};

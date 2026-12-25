@@ -11,6 +11,7 @@ mod assembly;
 mod derived_instance;
 mod draft_flags;
 mod flange;
+mod full_rounds;
 mod history_admission;
 mod labeled_tail;
 mod marked_symmetric_revolve;
