@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Parse body members, bounds, bindings, and visibility.
 
-use crate::bytes::lp_utf16_bounded;
 use cadmpeg_core::container::ContainerRole;
+use cadmpeg_f3d_native::bytes::lp_utf16_bounded;
 
-use crate::bytes::take_reference;
 use crate::container::ContainerScan;
 use crate::design::decode::body_recipe_table;
 use crate::design::decode::entity_offsets::EntityOffsets;
 use crate::design::decode::text::design_record_id;
 use crate::design::RECIPES;
-use crate::ids::native_stream;
 use crate::layout::indexed_design_record_header;
 use crate::layout::snapshot_body_map_plain_prefix as snapshot_prefix;
 use crate::layout::snapshot_body_map_plain_tail as snapshot_tail;
 use crate::metastream::next_indexed_record_offset;
-use crate::records::{
-    bodies::{BodyDisplay, DesignBodyBinding, DesignBodyBounds, DesignBodyMember},
-    entity_header::{DesignEntityHeader, DESIGN_MODULE_BODY},
-    recipes::{ConstructionRecipe, ConstructionRecipeKind, ConstructionRecipeSelector},
-};
 use cadmpeg_asm::brep::records::BodyNativeKey;
 use cadmpeg_core::bytes::find_from;
 use cadmpeg_core::decode::{bounded_len, index_from_u32, u64_from_index, View};
 use cadmpeg_core::CodecError;
+use cadmpeg_f3d_native::bytes::take_reference;
+use cadmpeg_f3d_native::ids::native_stream;
+use cadmpeg_f3d_native::records::{
+    bodies::{BodyDisplay, DesignBodyBinding, DesignBodyBounds, DesignBodyMember},
+    entity_header::{DesignEntityHeader, DESIGN_MODULE_BODY},
+    recipes::{ConstructionRecipe, ConstructionRecipeKind, ConstructionRecipeSelector},
+};
 use cadmpeg_ir::math::Point3;
 use cadmpeg_ir::scalar::FiniteReal;
 use cadmpeg_ir::units::FinitePoint3;
@@ -83,12 +83,14 @@ pub(crate) fn decode_body_members(
             };
             let id = design_record_id(&entry.name, ":design-body-member#", u64_from_index(cursor));
             decoded.push(
-                DesignBodyMember::try_from(crate::records::bodies::DesignBodyMemberWire {
-                    id,
-                    byte_offset: u64_from_index(cursor),
-                    entity_suffix,
-                    flags,
-                })
+                DesignBodyMember::try_from(
+                    cadmpeg_f3d_native::records::bodies::DesignBodyMemberWire {
+                        id,
+                        byte_offset: u64_from_index(cursor),
+                        entity_suffix,
+                        flags,
+                    },
+                )
                 .map_err(CodecError::Malformed)?,
             );
         }
@@ -238,7 +240,7 @@ fn body_bounds_record(
         })
     };
     let id = design_record_id(entry_name, ":design-body-bounds#", entity.byte_offset);
-    DesignBodyBounds::from_parts(crate::records::bodies::DesignBodyBoundsWire {
+    DesignBodyBounds::from_parts(cadmpeg_f3d_native::records::bodies::DesignBodyBoundsWire {
         id,
         entity_suffix: entity.entity_id.suffix(),
         entity_byte_offset: entity.byte_offset,
@@ -346,13 +348,15 @@ pub(super) fn decode_stream(
                                 byte_offset: u64::try_from(selector_at).ok()?,
                             })
                         });
-                    Ok(crate::records::recipes::ConstructionRecipeDesign {
-                        id: crate::records::identity::RecordedValue {
-                            value: value.to_owned(),
-                            offset: u64_from_index(design_id_at),
+                    Ok(
+                        cadmpeg_f3d_native::records::recipes::ConstructionRecipeDesign {
+                            id: cadmpeg_f3d_native::records::identity::RecordedValue {
+                                value: value.to_owned(),
+                                offset: u64_from_index(design_id_at),
+                            },
+                            selector,
                         },
-                        selector,
-                    })
+                    )
                 })
                 .transpose()?;
             let key = (kind, parsed_design_id.map(|(value, _)| value));
@@ -364,7 +368,7 @@ pub(super) fn decode_stream(
             // no such word, so the stream states no record index for it; the
             // word itself always lies inside `bytes` when the marker does.
             let record_index = offset.checked_sub(16).and_then(|at| {
-                Some(crate::records::identity::RecordedValue {
+                Some(cadmpeg_f3d_native::records::identity::RecordedValue {
                     value: View::i32_le_at(bytes, at)?,
                     offset: u64_from_index(at),
                 })
@@ -580,7 +584,7 @@ fn snapshot_body_map_records(
             || !design_type
                 .base_type_guid
                 .value()
-                .map(crate::records::mesh::DesignRelaxedGuidText::as_str)
+                .map(cadmpeg_f3d_native::records::mesh::DesignRelaxedGuidText::as_str)
                 .is_some_and(|base| {
                     base.eq_ignore_ascii_case(crate::design::body::BODY_MAP_CARRIER_BASE_TYPE_GUID)
                 })
@@ -589,9 +593,10 @@ fn snapshot_body_map_records(
                 "F3D Design snapshot body-map carrier has incompatible registration metadata",
             ));
         }
-        let class_tag = crate::records::references::row_tag(type_ordinal).ok_or_else(|| {
-            CodecError::malformed("F3D Design snapshot body-map class tag is not three digits")
-        })?;
+        let class_tag =
+            cadmpeg_f3d_native::records::references::row_tag(type_ordinal).ok_or_else(|| {
+                CodecError::malformed("F3D Design snapshot body-map class tag is not three digits")
+            })?;
         for &entity in design_type.entities.values() {
             let Some(&frame_ordinal) = primary_by_entity.get(&entity) else {
                 return Err(crate::design::text::malformed_design(format_args!(
@@ -678,7 +683,7 @@ fn parse_snapshot_body_map_frame(
                 !entity_has_type(
                     meta,
                     body_entity,
-                    crate::records::presentation::BODY_PRESENTATION_TYPE_GUID,
+                    cadmpeg_f3d_native::records::presentation::BODY_PRESENTATION_TYPE_GUID,
                 )
             })
         }) {
@@ -692,7 +697,7 @@ fn parse_snapshot_body_map_frame(
             if !reference_has_type(
                 meta,
                 &container,
-                crate::records::presentation::BREP_CONTAINER_TYPE_GUID,
+                cadmpeg_f3d_native::records::presentation::BREP_CONTAINER_TYPE_GUID,
             ) || !bytes
                 .get(container.end..reserved_end)
                 .is_some_and(|reserved| {
@@ -801,7 +806,7 @@ fn body_map_carriers(
             || !design_type
                 .base_type_guid
                 .value()
-                .map(crate::records::mesh::DesignRelaxedGuidText::as_str)
+                .map(cadmpeg_f3d_native::records::mesh::DesignRelaxedGuidText::as_str)
                 .is_some_and(|base| {
                     base.eq_ignore_ascii_case(crate::design::body::BODY_MAP_CARRIER_BASE_TYPE_GUID)
                 })
@@ -810,9 +815,10 @@ fn body_map_carriers(
                 "F3D Design body-map carrier type has incompatible registration metadata".into(),
             ));
         }
-        let class_tag = crate::records::references::row_tag(type_ordinal).ok_or_else(|| {
-            CodecError::malformed("F3D Design body-map carrier class tag is not three digits")
-        })?;
+        let class_tag =
+            cadmpeg_f3d_native::records::references::row_tag(type_ordinal).ok_or_else(|| {
+                CodecError::malformed("F3D Design body-map carrier class tag is not three digits")
+            })?;
 
         for &entity_id in design_type.entities.values() {
             if typed_entities.contains(&entity_id) {
@@ -1188,7 +1194,7 @@ fn parse_body_map_frame(
         if !reference_has_type(
             meta,
             &reference,
-            crate::records::presentation::BREP_CONTAINER_TYPE_GUID,
+            cadmpeg_f3d_native::records::presentation::BREP_CONTAINER_TYPE_GUID,
         ) {
             continue;
         }
@@ -1385,7 +1391,7 @@ fn push_body_map_bindings(
         for (ordinal, binding) in (0..pair_count).zip(&record.bindings) {
             let owner = memberships.owners.get(&binding.entity_suffix);
             let cluster_owner = components
-                .get(&crate::ids::native_scope(stream_name))
+                .get(&cadmpeg_f3d_native::ids::native_scope(stream_name))
                 .and_then(|components| components.cluster_owner(binding.entity_suffix));
             let hidden = hidden_by_entity
                 .get(&binding.entity_suffix)
@@ -1413,8 +1419,8 @@ fn push_body_map_bindings(
                 ":design-body-binding#",
                 u64_from_index(binding.asm_key_offset),
             );
-            let record =
-                DesignBodyBinding::try_from(crate::records::bodies::DesignBodyBindingWire {
+            let record = DesignBodyBinding::try_from(
+                cadmpeg_f3d_native::records::bodies::DesignBodyBindingWire {
                     id,
                     stream: stream_name.to_owned(),
                     pair_count,
@@ -1437,8 +1443,9 @@ fn push_body_map_bindings(
                         .filter(|_| history_only)
                         .map(|consumers| consumers.iter().copied().collect())
                         .unwrap_or_default(),
-                })
-                .map_err(CodecError::Malformed)?;
+                },
+            )
+            .map_err(CodecError::Malformed)?;
 
             out.push(record);
         }
@@ -1457,7 +1464,7 @@ pub(crate) fn bind_body_bounds(
         let mut matches = Vec::new();
         for binding in bindings {
             if binding.entity_suffix != bounds.entity_suffix()
-                || stream != crate::ids::native_scope(binding.stream())
+                || stream != cadmpeg_f3d_native::ids::native_scope(binding.stream())
             {
                 continue;
             }
@@ -1467,8 +1474,10 @@ pub(crate) fn bind_body_bounds(
         let mut ids = Vec::new();
         for binding in matches {
             ids.push(
-                crate::records::bodies::DesignBodyBindingId::try_from(binding.id().to_owned())
-                    .map_err(CodecError::Malformed)?,
+                cadmpeg_f3d_native::records::bodies::DesignBodyBindingId::try_from(
+                    binding.id().to_owned(),
+                )
+                .map_err(CodecError::Malformed)?,
             );
         }
         bounds.set_body_binding_ids(ids);
@@ -1535,10 +1544,9 @@ fn body_displays(
         .iter()
         .filter(|row| {
             row.version >= BODY_DISPLAY_FIRST_VERSION
-                && row
-                    .type_guid
-                    .as_str()
-                    .eq_ignore_ascii_case(crate::records::presentation::BODY_PRESENTATION_TYPE_GUID)
+                && row.type_guid.as_str().eq_ignore_ascii_case(
+                    cadmpeg_f3d_native::records::presentation::BODY_PRESENTATION_TYPE_GUID,
+                )
         })
         .flat_map(|row| {
             let version = row.version;
@@ -1775,20 +1783,20 @@ mod tests {
         body_bindings, snapshot_body_map_records, typed_browser_node_hidden_flags, BodyBinding,
         BodyMapRecord,
     };
-    use crate::bytes::lp_utf16_bytes;
     use crate::design::test_support::{design_type, primary_record};
-    use crate::records::entity_header::DESIGN_MODULE_BODY;
-    use crate::records::entity_header::DESIGN_MODULE_FUSION;
-    use crate::records::presentation::{
+    use crate::test_support::indexed_header;
+    use crate::test_support::manifest_fixture::write_synthetic_manifests;
+    use crate::test_support::push_reference_u64;
+    use crate::test_support::zip_fixture::with_scan;
+    use cadmpeg_f3d_native::bytes::lp_utf16_bytes;
+    use cadmpeg_f3d_native::records::entity_header::DESIGN_MODULE_BODY;
+    use cadmpeg_f3d_native::records::entity_header::DESIGN_MODULE_FUSION;
+    use cadmpeg_f3d_native::records::presentation::{
         APPEARANCE_LIBRARY_ID, BODY_PRESENTATION_BASE_TYPE_GUID, BODY_PRESENTATION_TYPE_GUID,
         BODY_PRESENTATION_TYPE_VERSION, BODY_SCENE_NODE_TYPE_GUID, BODY_SCENE_NODE_TYPE_VERSION,
         BREP_CONTAINER_TYPE_GUID, BREP_CONTAINER_TYPE_VERSION, BROWSER_NODE_BASE_TYPE_GUID,
         BROWSER_NODE_TYPE_GUID, BROWSER_NODE_TYPE_VERSION, PHYSICAL_MATERIAL_LIBRARY_ID,
     };
-    use crate::test_support::indexed_header;
-    use crate::test_support::manifest_fixture::write_synthetic_manifests;
-    use crate::test_support::push_reference_u64;
-    use crate::test_support::zip_fixture::with_scan;
 
     #[test]
     fn body_display_reads_one_run_with_admitted_neighbours() {
@@ -1840,7 +1848,7 @@ mod tests {
             assert_eq!(members.len(), 1);
             assert_eq!(
                 members[0].id(),
-                &crate::ids::native_design_body_member_id(ENTRY, member_offset)
+                &cadmpeg_f3d_native::ids::native_design_body_member_id(ENTRY, member_offset)
             );
         });
     }
@@ -1881,32 +1889,33 @@ mod tests {
     fn body_map_metadata() -> crate::metastream::MetaStream {
         crate::metastream::MetaStream {
             types: vec![
-                crate::records::entity_header::SegmentTypeData {
+                cadmpeg_f3d_native::records::entity_header::SegmentTypeData {
                     byte_offset: 0,
                     type_guid: crate::design::body::BODY_MAP_CARRIER_TYPE_GUID
                         .to_owned()
                         .try_into()
                         .expect("type GUID"),
                     type_guid_offset: 0,
-                    base_type_guid: crate::records::entity_header::BaseTypeGuid::Guid {
-                        value: crate::design::body::BODY_MAP_CARRIER_BASE_TYPE_GUID
-                            .to_owned()
-                            .try_into()
-                            .expect("base GUID"),
-                        offset: 0,
-                    },
+                    base_type_guid:
+                        cadmpeg_f3d_native::records::entity_header::BaseTypeGuid::Guid {
+                            value: crate::design::body::BODY_MAP_CARRIER_BASE_TYPE_GUID
+                                .to_owned()
+                                .try_into()
+                                .expect("base GUID"),
+                            offset: 0,
+                        },
                     version: crate::design::body::BODY_MAP_CARRIER_TYPE_VERSION,
                     version_offset: 0,
                     module: DESIGN_MODULE_BODY.into(),
-                    entities: crate::records::identity::ReferenceRun::located(vec![
-                        crate::records::identity::Located {
+                    entities: cadmpeg_f3d_native::records::identity::ReferenceRun::located(vec![
+                        cadmpeg_f3d_native::records::identity::Located {
                             value: 900,
                             offset: 0,
                         },
                     ]),
                 },
                 design_type(
-                    crate::records::presentation::BREP_CONTAINER_TYPE_GUID,
+                    cadmpeg_f3d_native::records::presentation::BREP_CONTAINER_TYPE_GUID,
                     None,
                     0,
                     DESIGN_MODULE_BODY,
@@ -1965,7 +1974,7 @@ mod tests {
         push_snapshot_reference(
             &mut out,
             700,
-            crate::records::presentation::BREP_CONTAINER_TYPE_GUID,
+            cadmpeg_f3d_native::records::presentation::BREP_CONTAINER_TYPE_GUID,
             form,
         );
         if form == 2 {
@@ -2004,14 +2013,14 @@ mod tests {
                     vec![901],
                 ),
                 design_type(
-                    crate::records::presentation::BODY_PRESENTATION_TYPE_GUID,
+                    cadmpeg_f3d_native::records::presentation::BODY_PRESENTATION_TYPE_GUID,
                     None,
                     0,
                     DESIGN_MODULE_BODY,
                     vec![500],
                 ),
                 design_type(
-                    crate::records::presentation::BREP_CONTAINER_TYPE_GUID,
+                    cadmpeg_f3d_native::records::presentation::BREP_CONTAINER_TYPE_GUID,
                     None,
                     0,
                     DESIGN_MODULE_BODY,
@@ -2198,7 +2207,7 @@ mod tests {
             1,
             1,
             "BREP.snapshot.smb",
-            crate::records::presentation::BREP_CONTAINER_TYPE_GUID,
+            cadmpeg_f3d_native::records::presentation::BREP_CONTAINER_TYPE_GUID,
         );
         assert!(
             snapshot_body_map_records(&bytes, &snapshot_body_map_metadata())
@@ -2640,27 +2649,35 @@ mod tests {
         }
         invalid.extend_from_slice(&bulk);
         let bulk = invalid;
-        let entity = crate::records::entity_header::DesignEntityHeader {
-            id: format!("{}:design-entity-header#0", crate::ids::native_scope(ENTRY)),
+        let entity = cadmpeg_f3d_native::records::entity_header::DesignEntityHeader {
+            id: format!(
+                "{}:design-entity-header#0",
+                cadmpeg_f3d_native::ids::native_scope(ENTRY)
+            ),
             byte_offset: 0,
-            entity_id: crate::records::identity::DesignEntityId::try_from("0_7".to_owned())
-                .unwrap(),
-            class_tag: crate::records::references::DesignClassTag::try_from("256".to_owned())
-                .unwrap(),
-            optional_slot_present: false,
-            registration: crate::records::entity_header::DesignEntityRegistration::new(
-                Some(DESIGN_MODULE_BODY.to_owned()),
-                None,
-                crate::records::identity::ReferenceRun::unlocated(Vec::new()),
+            entity_id: cadmpeg_f3d_native::records::identity::DesignEntityId::try_from(
+                "0_7".to_owned(),
             )
             .unwrap(),
+            class_tag: cadmpeg_f3d_native::records::references::DesignClassTag::try_from(
+                "256".to_owned(),
+            )
+            .unwrap(),
+            optional_slot_present: false,
+            registration:
+                cadmpeg_f3d_native::records::entity_header::DesignEntityRegistration::new(
+                    Some(DESIGN_MODULE_BODY.to_owned()),
+                    None,
+                    cadmpeg_f3d_native::records::identity::ReferenceRun::unlocated(Vec::new()),
+                )
+                .unwrap(),
         };
         let mut sibling = entity.clone();
         sibling.byte_offset = u64_from_index(sibling_offset);
         sibling.entity_id = "0_107".to_owned().try_into().unwrap();
         sibling.id = format!(
             "{}:design-entity-header#{sibling_offset}",
-            crate::ids::native_scope(ENTRY)
+            cadmpeg_f3d_native::ids::native_scope(ENTRY)
         );
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let stored = cadmpeg_container::member_options(CompressionMethod::Stored);
@@ -2734,10 +2751,12 @@ mod tests {
                 .design
                 .as_ref()
                 .and_then(|design| design.selector),
-            Some(crate::records::recipes::ConstructionRecipeSelector {
-                value: 3,
-                byte_offset: 8,
-            })
+            Some(
+                cadmpeg_f3d_native::records::recipes::ConstructionRecipeSelector {
+                    value: 3,
+                    byte_offset: 8,
+                }
+            )
         );
     }
 }

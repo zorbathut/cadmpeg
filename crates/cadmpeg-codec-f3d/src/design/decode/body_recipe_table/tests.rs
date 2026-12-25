@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use crate::design::decode::body::decode_stream;
-use crate::records::recipes::ConstructionRecipe;
 use crate::test_support::lp_ascii;
+use cadmpeg_f3d_native::records::recipes::ConstructionRecipe;
 
 type Entry<'a> = (&'a str, u32, &'a [u32]);
 
