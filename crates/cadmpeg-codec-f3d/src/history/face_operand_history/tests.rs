@@ -20,6 +20,7 @@ mod deleted_group;
 mod drafted_face;
 mod own_name;
 mod prior_feature;
+mod profile_copy;
 mod simple_recipe;
 mod tagged_face;
 

@@ -31,7 +31,6 @@ fn bind_between(
         &[],
     )
 }
-
 pub(super) fn bind_operation(
     kind: DesignFeatureKind,
     operand: DesignFaceOperand,
@@ -64,7 +63,12 @@ pub(super) fn bind_operation(
         Some(2),
         Some(1),
     );
-    let mut group = super::group(0x10_0000_0000, 21, 10);
+    let role = if scope.kind() == DesignFeatureKind::Extrude {
+        0x41_0000_0000
+    } else {
+        0x10_0000_0000
+    };
+    let mut group = super::group(role, 21, 10);
     group.scope_reference_ordinal = 0;
     let mut operands = [operand];
     let losses = crate::test_support::with_decode_context(|ctx| {
@@ -101,7 +105,8 @@ pub(super) fn named_in_part(
         .collect();
     (operand, tags)
 }
-fn copied_body() -> (DesignFaceOperand, AsmHistoricalTopology) {
+
+pub(super) fn copied_body() -> (DesignFaceOperand, AsmHistoricalTopology) {
     let mut topology = two_tetrahedra_topology();
     let names = (0..4).map(|face| face_name_tag(100 + face, "copied", &[face, 9]));
     let copies = (0..4).map(|face| face_name_tag(104 + face, "copied", &[face]));
