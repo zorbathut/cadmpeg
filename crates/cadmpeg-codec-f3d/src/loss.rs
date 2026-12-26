@@ -390,6 +390,7 @@ pub(crate) enum F3dLossCode {
     FeatureRectangularPatternDirectionRecordDisagrees,
     FeatureOutputStateChainUnbound,
     FeatureOutputBodyUnbound,
+    FeatureSweepPathUnresolved,
     FeatureSweepResultModeInferred,
     FeatureSweepRailTurnAssumed,
     FeaturePipePathParameterizationAssumed,
@@ -1397,6 +1398,7 @@ impl F3dLossCode {
             }
             Self::FeatureOutputStateChainUnbound => "feature.output-state-chain-unbound",
             Self::FeatureOutputBodyUnbound => "feature.output-body-unbound",
+            Self::FeatureSweepPathUnresolved => "feature.sweep-path-unresolved",
             Self::FeatureSweepResultModeInferred => "feature.sweep-result-mode-inferred",
             Self::FeatureSweepRailTurnAssumed => "feature.sweep-rail-turn-assumed",
             Self::FeaturePipePathParameterizationAssumed => {
@@ -2542,6 +2544,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudePrologueUnparsed
             | Self::FeatureExtrudeWallBlockUnparsed
             | Self::FeatureRectangularPatternDirectionRecordDisagrees
+            | Self::FeatureSweepPathUnresolved
             | Self::FeatureSweepResultModeInferred
             | Self::FeatureSweepRailTurnAssumed
             | Self::FeaturePipePathParameterizationAssumed
@@ -3303,6 +3306,7 @@ impl F3dLossCode {
             | Self::FeatureExtrudePrologueUnparsed
             | Self::FeatureExtrudeWallBlockUnparsed
             | Self::FeatureRectangularPatternDirectionRecordDisagrees
+            | Self::FeatureSweepPathUnresolved
             | Self::FeatureSweepResultModeInferred
             | Self::FeatureSweepRailTurnAssumed
             | Self::FeaturePipePathParameterizationAssumed
@@ -4288,6 +4292,7 @@ mod tests {
                 "feature.rectangular-pattern-direction-record-disagrees",
                 "feature.output-state-chain-unbound",
                 "feature.output-body-unbound",
+                "feature.sweep-path-unresolved",
                 "feature.sweep-result-mode-inferred",
                 "feature.sweep-rail-turn-assumed",
                 "feature.pipe-path-parameterization-assumed",
