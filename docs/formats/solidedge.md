@@ -624,7 +624,8 @@ A `JMPartCopyFunction` reads as a linked stored body under the assumption in §6
 geometry (`StoredOrigin::Base`). The decoder links each feature to the body
 identifier whose `CLSID_JMPartOwner` body record (§12.3) names the
 feature object as creator. It retains the record kind and body key in
-`solidedge:body-kind` and `solidedge:body-key`. When no owner record matches,
+`solidedge:body-kind` and `solidedge:body-key`, and the function name in
+`solidedge:body-function`. When no owner record matches,
 when the owner record lists additional features besides the creator (so the
 stored body holds the state after those features rather than after this
 feature), or when the body key is not decoded in the primary partition,
@@ -1935,6 +1936,13 @@ object identifiers after the end of its function name:
 | 156 | the first setback, a `CLSID_JDim` |
 | 184 | the second setback or the angle, a `CLSID_JDim`, or `0` |
 
+The table gives the offsets of a chamfer with one edge set. A chamfer of type
+`41` can hold `n` edge sets, which all have the one setback. The `n`
+`CLSID_JMTopologyProxy` identifiers of the edges are 20 bytes apart from
+offset 128, and the first setback is at offset 136 + 20·n. The count `n` is
+the number of consecutive proxy identifiers. A chamfer of another type with
+several edge sets stays unresolved (DR-5237).
+
 Chamfer type `41` has one setback on both faces. Type `43` has two setbacks;
 the first setback is on the reference face. Type `42` has a setback on the
 reference face and an angle from it.
@@ -3125,16 +3133,11 @@ The copy object stores the placement of the copy as an occurrence does
 (§9.2). The seed has index `0` in every run. A pattern can list a copy whose
 indices repeat those of an earlier copy of the pattern, and the document can
 hold a `CLSID_JAsmReference` object with role `0x40` that no
-`CLSID_JAsmPatternOcc` object of a pattern names. The references collection
-(§9.1) and the structure list (§9.4) list these objects too. Such an object
-and the reference of a repeated copy are not occurrences. The occurrences of
-a pattern are its seed and the references of its copies that are the first of
-their index. Where a copy list or a listed copy does not read, the decoder
-excludes only the references of repeated copies. Where the layout of a pattern
-does not read, the decoder keeps every reference that the copies of that
-pattern name, and excludes only the references of repeated copies of the other
-patterns. It reports each excluded reference with
-`assembly.pattern-copy-excluded`.
+`CLSID_JAsmPatternOcc` object of a pattern names. Each such object that the
+references collection (§9.1) lists is an occurrence, also when its placement
+equals the placement of another copy. The decoder transfers it as an
+occurrence. A copy that repeats an index is not an instance of the component
+pattern, and the decoder reports it with `assembly.pattern-unread`.
 
 ### 9.15 Mirrored occurrences
 
@@ -3483,9 +3486,11 @@ points of its own, so the decoder admits it without the evaluation check that
 other constructions pass; a blend that rolls on it evaluates its contact on
 the edge. A record with one zero
 range, or a subtype E record with zero ranges, is refused.
-Subtype E uses the shared constant circular canal reading and charges
-`surface.blend-subtype-assumed`, as the shared Parasolid driver does
-([`parasolid.md`](parasolid.md) §6.5). Other blend subtypes and support pairs
+Subtype E uses the shared constant circular canal reading
+([`parasolid.md`](parasolid.md) §6.5). Where no support of it is the
+zero-radius canal of an edge, the decoder charges
+`surface.blend-subtype-assumed`, as the shared Parasolid driver does. Other
+blend subtypes and support pairs
 retain an unknown carrier and charge `surface.unsupported`. Failed
 construction attempts retain no new dependency records or assumption losses.
 Swept (67) and spun (68) supports resolve recursively before the dependent
@@ -5079,7 +5084,7 @@ negative revolved sweep angle):
 | `JMHelixProtrusionFunction`, `JMHelixCutoutFunction` | `212` (§6.5) | helix pitch (skipped when the stored parameter is `0`) |
 | `JMRoundFunction` | `96 + 40 * n + 20 * k` (§7.3) | constant-radius set `k` |
 | `JMHoleFunction` | `124`, `152`, `264`, `460`, `488`, `516` (§7.2) | counterbore depth, countersink angle, finite depth, thread depth, bore diameter, head diameter |
-| `JMChamferFunction` | `156`, `184` (§7.4) | first setback, second setback or angle |
+| `JMChamferFunction` | `136 + 20 * n`, and `184` when `n` is `1` (§7.4) | first setback of all `n` edge sets, second setback or angle |
 | `JMThinwallAssocFunctionNew` | `96` (§7.5) | wall thickness |
 | `JMBaseTabFunction` | `100`, `100 + 20 * (n - 1)`, or `96` (§15.2) | wall thickness |
 | `JMTabFunction` | `128 + 20 * (n - 1)` or `124` (§15.2) | wall thickness |
