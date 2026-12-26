@@ -418,6 +418,9 @@ pub(crate) enum F3dLossCode {
     HoleTerminationUnresolved,
     HoleStartFaceAssumed,
     HoleEdgeFractionAssumed,
+    /// Direction control `1` of a Hole of type version 3 or 4 is read as in the
+    /// later versions, as travel along the carrier normal.
+    HoleDirectionControlAssumed,
     HoleTappedDiameterStored,
     HoleThreadMinorDiameterAssumed,
     HoleTaperTappedBoreCylindrical,
@@ -1460,6 +1463,7 @@ impl F3dLossCode {
             Self::HoleTerminationUnresolved => "feature.hole-termination-unresolved",
             Self::HoleStartFaceAssumed => "feature.hole-start-face-assumed",
             Self::HoleEdgeFractionAssumed => "feature.hole-edge-fraction-assumed",
+            Self::HoleDirectionControlAssumed => "feature.hole-direction-control-assumed",
             Self::HoleThreadMinorDiameterAssumed => "feature.hole-thread-minor-diameter-assumed",
             Self::HoleTappedDiameterStored => "feature.hole-tapped-diameter-stored",
             Self::HoleTaperTappedBoreCylindrical => "feature.hole-taper-tapped-bore-cylindrical",
@@ -2548,6 +2552,7 @@ impl F3dLossCode {
             | Self::HoleThroughAllAssumed
             | Self::HoleStartFaceAssumed
             | Self::HoleEdgeFractionAssumed
+            | Self::HoleDirectionControlAssumed
             | Self::HoleTappedDiameterStored
             | Self::HoleThreadMinorDiameterAssumed
             | Self::HoleTaperTappedBoreCylindrical
@@ -3325,6 +3330,7 @@ impl F3dLossCode {
             | Self::HoleThroughAllAssumed
             | Self::HoleStartFaceAssumed
             | Self::HoleEdgeFractionAssumed
+            | Self::HoleDirectionControlAssumed
             | Self::HoleTappedDiameterStored
             | Self::HoleThreadMinorDiameterAssumed
             | Self::HoleTaperTappedBoreCylindrical
@@ -4292,6 +4298,7 @@ mod tests {
                 "feature.hole-termination-unresolved",
                 "feature.hole-start-face-assumed",
                 "feature.hole-edge-fraction-assumed",
+                "feature.hole-direction-control-assumed",
                 "feature.hole-tapped-diameter-stored",
                 "feature.hole-thread-minor-diameter-assumed",
                 "feature.hole-taper-tapped-bore-cylindrical",
