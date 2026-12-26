@@ -22,6 +22,7 @@ mod every_name;
 mod own_name;
 mod prior_feature;
 mod simple_recipe;
+mod tagged_face;
 
 #[test]
 fn a_stale_reference_selection_charges_its_assumption() {
