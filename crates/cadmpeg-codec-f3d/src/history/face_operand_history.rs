@@ -162,7 +162,7 @@ fn select_recipe_face(
     let loss = match reading {
         RecipeReading::Unique => return,
         RecipeReading::OwnName => {
-            select_own_face(operand, (face, FaceNames::FirstOperand), withdrawals);
+            select_own_face(operand, face, withdrawals);
             return;
         }
         RecipeReading::StaleReference => crate::loss::F3dLossCode::FeatureFaceRecipeDesignReferenceStaleAssumed.note(format!(
