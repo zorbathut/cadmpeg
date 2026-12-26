@@ -157,8 +157,8 @@ fn name_faces(
         let own = recipes
             .get_or_insert_with(|| FaceRecipeIndex::new(topology))
             .resolve_deleted_own_name(operand, topology, deleted, &work);
-        let face = match own {
-            Ok(Some(face)) => face,
+        let (face, sole) = match own {
+            Ok(Some(own)) => own,
             Ok(None) => continue,
             Err(BudgetExhausted) => {
                 losses.push(F3dLossCode::FaceRecipeMatchWorkExceeded.note(format!(
@@ -169,8 +169,10 @@ fn name_faces(
             }
         };
         if super::topology_rows::plane_of_face(topology, face).is_some()
-            && OperandLanes::of(operand, topology, &mut queries)
-                .is_some_and(|lanes| lanes.fit(&[face], topology, &mut queries) == LaneFit::Touches)
+            && (sole
+                || OperandLanes::of(operand, topology, &mut queries).is_some_and(|lanes| {
+                    lanes.fit(&[face], topology, &mut queries) == LaneFit::Touches
+                }))
         {
             *held.entry(face).or_default() += 1;
             named.push((*index, face));
