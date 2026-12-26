@@ -2360,7 +2360,7 @@ fn placed(
 
 /// The evaluated items of a scope and its items that move, create, or re-own
 /// occurrences, each with its timeline position. An item that only creates the
-/// occurrences it places is none of them: its position states that no earlier
+/// occurrences it places is none of them.
 #[derive(Debug)]
 pub(crate) struct PoseGap {
     definition: ProductDefinitionId,
