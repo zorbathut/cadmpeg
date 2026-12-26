@@ -64,10 +64,10 @@ pub(super) fn bind_recipe_member(
     scope: &DesignParameterScope,
     members: &[u32],
     (operand, recipes): (DesignFaceOperand, &[ConstructionRecipe]),
-    (previous, result): (AsmHistoricalTopology, AsmHistoricalTopology),
+    states: (AsmHistoricalTopology, AsmHistoricalTopology),
     updated: &[i64],
 ) -> (Vec<i64>, Vec<cadmpeg_ir::report::loss::LossKind>) {
-    bind_member_of(scope, members, operand, (previous, result), updated, &[])
+    bind_member_of(scope, members, operand, states, updated, recipes)
 }
 
 /// [`bind_member`] with the construction recipes `recipes`.
