@@ -325,7 +325,7 @@ impl EdgeOperandPlan<'_> {
                 &mut batch.face_boundaries,
             )
             .map(|reading| {
-                if select_tagged_edge(operand, &transition, &mut caches.pick_tags) {
+                if select_tagged_edge(operand, &transition, &mut caches) {
                     EdgeReading::Plain
                 } else {
                     reading
@@ -547,17 +547,19 @@ pub(super) struct EdgeOperandCaches<'a> {
 /// index of `operand`, in place of the edge that its recipe gives. Of several
 /// such edges, the edge that the recipe gives stands unless it is the one edge
 /// of another member of the scope: the members select distinct edges, so the
-/// operand takes the edge that they leave. Returns whether the tags change the
-/// reading.
+/// operand takes the edge that they leave. The axis of the operand is the axis
+/// of the selected edge. Returns whether the tags change the reading.
 fn select_tagged_edge<'a>(
     operand: &mut cadmpeg_f3d_native::records::topology::edge_identity::DesignEdgeOperand,
     transition: &EdgeOperandTransition<'_, 'a>,
-    pick_tags: &mut SnapshotCache<'a, AsmHistoricalTopology, super::pick_tags::PickTagIndex>,
+    caches: &mut EdgeOperandCaches<'a>,
 ) -> bool {
     use cadmpeg_f3d_native::records::topology::body_recipe::AsmHistoricalEntityKind::Edge;
 
     let topology = transition.topology;
-    let index = pick_tags.get(topology, super::pick_tags::PickTagIndex::new);
+    let index = caches
+        .pick_tags
+        .get(topology, super::pick_tags::PickTagIndex::new);
     let record = operand.record_index();
     let tagged = index.entities(Edge, record);
     let left = match tagged {
@@ -600,6 +602,21 @@ fn select_tagged_edge<'a>(
     };
     operand.clause_edge_slots = left;
     operand.two_clause_edge_slot.0 = None;
+    operand.resolved_axis = operand
+        .resolved_edge_slot
+        .filter(|_| {
+            matches!(
+                crate::design::design_feature_family(&transition.scope.kind()),
+                Some(
+                    crate::design::DesignFeatureFamily::CircularPattern
+                        | crate::design::DesignFeatureFamily::Revolve
+                )
+            )
+        })
+        .and_then(|edge| {
+            historical_edge_axis(edge, topology, &mut caches.topology_queries.edge_contexts)
+        })
+        .and_then(|(origin, direction)| design_axis(origin, direction));
     true
 }
 
@@ -2041,19 +2058,28 @@ fn bind_cross_history_pattern_direction_edges(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::history::{delta_state, edge_operand, referencing_history_scope};
+    use cadmpeg_f3d_native::history_records::{
+        AsmHistoricalCurveAxis, AsmHistoricalOptionalCarrierBinding, AsmHistoricalPickTags,
+    };
+    use cadmpeg_f3d_native::records::feature::scope::DesignFeatureKind;
+    use cadmpeg_f3d_native::records::recipes::DesignAxis;
+    use cadmpeg_f3d_native::records::topology::body_recipe::AsmHistoricalEntityKind;
+    use cadmpeg_f3d_native::records::topology::edge_identity::DesignEdgeOperand;
+    use cadmpeg_ir::math::{Point3, Vector3};
 
-    /// The edges that the tags of `picks` leave to the operand with record
-    /// index 20, whose recipe gives edge 17, in a scope with the members 20
-    /// and 30.
-    fn left_by_tags(picks: &[(i64, &[u32])]) -> Option<(Option<i64>, Vec<i64>)> {
-        use crate::test_support::history::{delta_state, edge_operand, referencing_history_scope};
-        use cadmpeg_f3d_native::history_records::AsmHistoricalPickTags;
-        use cadmpeg_f3d_native::records::feature::scope::DesignFeatureKind;
-        use cadmpeg_f3d_native::records::topology::body_recipe::AsmHistoricalEntityKind;
-
+    /// The operand with record index 20, whose recipe gives edge 17 with the
+    /// axis `axis`, after the tags of `picks` in a scope of `kind` with the
+    /// members 20 and 30, and whether the tags change its reading. The edge 18
+    /// is a line on the curve 28, and the edge 19 has no curve.
+    fn select_by_tags(
+        kind: DesignFeatureKind,
+        axis: Option<DesignAxis>,
+        picks: &[(i64, &[u32])],
+    ) -> (DesignEdgeOperand, bool) {
         let scope = referencing_history_scope(
             "f3d:Design/BulkStream.dat:design-parameter-scope#10",
-            DesignFeatureKind::Chamfer,
+            kind,
             10,
             2,
             1,
@@ -2061,6 +2087,17 @@ mod tests {
         );
         let topology = AsmHistoricalTopology {
             edges: vec![17, 18, 19].into(),
+            edge_curves: vec![AsmHistoricalOptionalCarrierBinding {
+                entity: 18,
+                carrier: Some(28),
+            }]
+            .into(),
+            curve_axes: vec![AsmHistoricalCurveAxis {
+                curve: 28,
+                origin: Point3::new(4.0, 5.0, 0.0),
+                direction: Vector3::new(0.0, 1.0, 0.0),
+            }]
+            .into(),
             pick_tags: picks
                 .iter()
                 .map(|&(entity_ref, picks)| AsmHistoricalPickTags {
@@ -2075,7 +2112,8 @@ mod tests {
         let [previous, state] = [1, 2].map(|id| delta_state(format!("state#{id}"), "history", id));
         let mut operand = edge_operand("f3d:Design/BulkStream.dat", 20);
         operand.resolved_edge_slot = Some(17);
-        select_tagged_edge(
+        operand.resolved_axis = axis;
+        let changed = select_tagged_edge(
             &mut operand,
             &EdgeOperandTransition {
                 scope: &scope,
@@ -2085,9 +2123,36 @@ mod tests {
                 result_topology: &topology,
                 topology: &topology,
             },
-            &mut SnapshotCache::default(),
-        )
-        .then_some((operand.resolved_edge_slot, operand.clause_edge_slots))
+            &mut EdgeOperandCaches::default(),
+        );
+        (operand, changed)
+    }
+
+    /// The edges that the tags of `picks` leave to the operand of a `Chamfer`.
+    fn left_by_tags(picks: &[(i64, &[u32])]) -> Option<(Option<i64>, Vec<i64>)> {
+        let (operand, changed) = select_by_tags(DesignFeatureKind::Chamfer, None, picks);
+        changed.then_some((operand.resolved_edge_slot, operand.clause_edge_slots))
+    }
+
+    #[test]
+    fn a_tagged_edge_replaces_the_axis_of_the_recipe_edge() {
+        let axis = |origin, direction| design_axis(origin, direction).unwrap();
+        let recipe = axis(Point3::new(1.0, 2.0, 0.0), Vector3::new(0.0, 0.0, 1.0));
+        let line = axis(Point3::new(4.0, 5.0, 0.0), Vector3::new(0.0, 1.0, 0.0));
+        for kind in [
+            DesignFeatureKind::CircularPattern,
+            DesignFeatureKind::Revolve,
+        ] {
+            let after = |picks: &[(i64, &[u32])]| {
+                let (operand, _) = select_by_tags(kind.clone(), Some(recipe), picks);
+                (operand.resolved_edge_slot, operand.resolved_axis)
+            };
+            assert_eq!(after(&[]), (Some(17), Some(recipe)));
+            assert_eq!(after(&[(18, &[20])]), (Some(18), Some(line)));
+            assert_eq!(after(&[(19, &[20])]), (Some(19), None));
+            let several: &[(i64, &[u32])] = &[(17, &[20, 30]), (18, &[20]), (19, &[20])];
+            assert_eq!(after(several), (None, None));
+        }
     }
 
     #[test]
