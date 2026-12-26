@@ -346,3 +346,4 @@ fn validation_accepts_user_design_parameter_frame() {
 mod face_recipe_lengths;
 mod past_subentity_tags;
 mod two_clause_edge_recipe;
+mod work_plane;
