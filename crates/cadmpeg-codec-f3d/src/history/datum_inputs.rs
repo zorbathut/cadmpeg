@@ -102,8 +102,9 @@ pub(super) fn visit_datum_input_group<'a>(
         return;
     };
     let mut queries = TopologyQueryCache::default();
-    let (limits, jobs): (Vec<_>, Vec<_>) = jobs
+    let (limits, jobs): (Vec<&DatumInputJob<'_>>, Vec<&DatumInputJob<'_>>) = jobs
         .iter()
+        .copied()
         .partition(|job| job.recipe.locus == DatumLocus::Unplaced);
     for job in limits {
         let mut names = job.recipe.references.clone();
