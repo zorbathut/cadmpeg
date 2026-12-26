@@ -96,6 +96,7 @@ fn identity_fields(arena: &str) -> &'static [&'static str] {
             ".output_bodies",
             ".unbound_outputs",
             "placed_occurrences/occurrences",
+            "placed_occurrences/mirror_seed",
             "captured_positions/occurrence",
             "product_owner/value",
             "profile/value",
