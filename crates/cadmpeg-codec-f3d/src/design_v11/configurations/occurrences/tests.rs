@@ -21,20 +21,11 @@ fn occurrence(key: &str, suppressed: Option<bool>) -> Occurrence {
 
 fn feature(key: &str, suppressed: bool, operation: FeatureOperation) -> Feature {
     Feature {
-        unstated: None,
-        id: FeatureId::mint(format!("f3d:model:feature#{key}")).unwrap(),
-        name: None,
         suppressed: Some(Dimension::Literal(suppressed)),
-        definition: FeatureDefinition {
-            operation,
-            assembly: None,
-            refine: None,
-            fuzzy_tolerance: None,
-        },
-        placement: None,
-        component: None,
-        driven_by: None,
-        native_ref: None,
+        ..Feature::new(
+            FeatureId::mint(format!("f3d:model:feature#{key}")).unwrap(),
+            FeatureDefinition::new(operation),
+        )
     }
 }
 
@@ -52,20 +43,16 @@ fn item(kind: &str) -> NativeOptions {
 fn places(kind: &str, occurrence: &Occurrence) -> FeatureOperation {
     FeatureOperation::PlaceSet(Box::new(PlaceSet {
         occurrences: vec![occurrence.id.clone()],
-        native_options: NativeOptions::new(),
         source_settings: item(kind),
+        ..PlaceSet::new()
     }))
 }
 
 fn configuration(key: &str, features: &[(&Feature, bool)]) -> DesignConfiguration {
-    DesignConfiguration {
-        id: ConfigurationId::mint(format!("f3d:configuration:variant#{key}")).unwrap(),
-        scope: crate::tree::file_root_id(),
-        name: None,
-        position: None,
-        parent: None,
-        comment: None,
-        overrides: Overrides {
+    DesignConfiguration::new(
+        ConfigurationId::mint(format!("f3d:configuration:variant#{key}")).unwrap(),
+        crate::tree::file_root_id(),
+        Overrides {
             features: features
                 .iter()
                 .map(|(feature, suppressed)| {
@@ -73,18 +60,14 @@ fn configuration(key: &str, features: &[(&Feature, bool)]) -> DesignConfiguratio
                         feature.id.clone(),
                         FeatureStateOverride {
                             suppressed: Some(*suppressed),
-                            definition: None,
+                            ..FeatureStateOverride::new()
                         },
                     )
                 })
                 .collect(),
             ..Overrides::default()
         },
-        active_arrangements: BTreeSet::new(),
-        materials: Vec::new(),
-        native_ref: None,
-        unstated: None,
-    }
+    )
 }
 
 /// The occurrence states of the configuration `other` beside an active one
@@ -184,18 +167,12 @@ fn a_row_states_the_copy_of_a_component_mirror_that_it_suppresses() {
         "mirror",
         false,
         FeatureOperation::MirrorComponents(Box::new(MirrorComponents {
-            seeds: Selection {
-                at: Anchor::Input,
-                picks: Picks::Unread,
-                native: None,
-            },
-            plane: Construction::new(Vec::new(), None),
-            results: vec![MirrorResult {
-                occurrence: copy.id.clone(),
-                orientation: None,
-            }],
-            native_options: NativeOptions::new(),
+            results: vec![MirrorResult::new(copy.id.clone())],
             source_settings: item("DerivedInstance"),
+            ..MirrorComponents::new(
+                Selection::new(Anchor::Input, Picks::Unread),
+                Construction::new(Vec::new(), None),
+            )
         })),
     );
     let occurrences = [copy];
