@@ -6,6 +6,7 @@
     clippy::uninlined_format_args
 )]
 
+mod assembly;
 mod carrier_records;
 mod combine_list_prologue;
 mod derived_instance;

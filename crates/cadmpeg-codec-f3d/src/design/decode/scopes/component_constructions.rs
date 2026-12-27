@@ -4,7 +4,7 @@ use cadmpeg_core::decode::u64_from_index;
 use cadmpeg_f3d_native::bytes::lp_utf16_bounded;
 use cadmpeg_f3d_native::bytes::typed_local_reference;
 
-use super::derived_instance::settled_steps;
+use super::derived_instance::occurrence_steps;
 use super::shared_frames::rigid_transform_at;
 use crate::metastream::next_indexed_record_offset;
 use crate::metastream::IndexedRecordOffsets;
@@ -1114,6 +1114,24 @@ pub(super) fn unresolved_component_insert_carrier(
     Some(insert_relation(bytes, relation_at, scope, length)?.0)
 }
 
+/// Whether the relation of the insert `scope` states its item as neither
+/// suppressed nor rolled back.
+pub(super) fn component_insert_is_active(
+    bytes: &[u8],
+    records: &IndexedRecordOffsets,
+    scope: &DesignParameterScope,
+) -> bool {
+    (|| {
+        let relation = *scope.reference_members().values().next()?;
+        let relation_at = records.first_at_or_after(0, relation)?;
+        let end = next_indexed_record_offset(bytes, relation_at + 1)?;
+        occurrence_steps(bytes.get(relation_at..end)?)
+            .find(|step| step.scope.0 == u64::from(scope.record_index))
+            .map(|step| step.is_settled())
+    })()
+    .unwrap_or(false)
+}
+
 /// The bytes of the relation that a `Component Insert` frame of `frame_length`
 /// bytes with plain references has.
 fn relation_length(frame_length: u64) -> usize {
@@ -1135,7 +1153,7 @@ fn insert_relation(
     if u64_from_index(relation_at) >= scope.byte_offset() || end != relation_at + length {
         return None;
     }
-    let step = settled_steps(bytes.get(relation_at..end)?).next()?;
+    let step = occurrence_steps(bytes.get(relation_at..end)?).next()?;
     let (scope_target, scope_type) = step.scope;
     let (carrier, carrier_type) = step.carrier;
     if scope_target != u64::from(scope.record_index)

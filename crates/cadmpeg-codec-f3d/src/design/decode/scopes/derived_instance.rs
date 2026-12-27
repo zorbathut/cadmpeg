@@ -343,12 +343,12 @@ fn read_relation(
         let Some(frame) = bytes.get(*origin..end) else {
             continue;
         };
-        match relation_frame(ctx, frame, scope.record_index, SCOPE_TYPE_GUID) {
-            Ok(value) => {
+        match step_frame(ctx, frame, scope.record_index, SCOPE_TYPE_GUID) {
+            Ok(step) => {
                 if found.is_some() {
                     return Ok(None);
                 }
-                found = Some(value);
+                found = Some(step.relation);
             }
             Err(ReadError::Form) => {}
             Err(error) => return Err(error),
@@ -396,23 +396,11 @@ fn read_relation(
     Ok(Some(relation))
 }
 
-fn relation_frame(
-    ctx: &DecodeContext<'_>,
-    frame: &[u8],
-    scope_record_index: u32,
-    owner_type: &str,
-) -> ReadResult<DesignDerivedInstanceRelation> {
-    let step = step_frame(ctx, frame, scope_record_index, owner_type)?;
-    if step.flags == [false; 2] {
-        Ok(step.relation)
-    } else {
-        Err(ReadError::Form)
-    }
-}
-
+/// One occurrence step: the relation of the item that creates an occurrence.
 pub(in crate::design::decode) struct OccurrenceStep {
     pub(in crate::design::decode) relation: DesignDerivedInstanceRelation,
     pub(in crate::design::decode) member_byte: bool,
+    /// The no-result flag and the rolled-back flag of the item.
     pub(in crate::design::decode) flags: [bool; 2],
 }
 
@@ -438,9 +426,18 @@ pub(in crate::design::decode) struct OccurrenceStepView<'a> {
     flags: [bool; 2],
 }
 
+impl OccurrenceStepView<'_> {
+    /// Whether the item has a result and is not rolled back.
+    pub(in crate::design::decode) fn is_settled(&self) -> bool {
+        self.flags == [false; 2]
+    }
+}
+
 /// The readings of `frame` as an occurrence relation, without and with the
-/// member byte.
-fn step_views(frame: &[u8]) -> impl Iterator<Item = OccurrenceStepView<'_>> {
+/// member byte. The item can be suppressed or rolled back.
+pub(in crate::design::decode) fn occurrence_steps(
+    frame: &[u8],
+) -> impl Iterator<Item = OccurrenceStepView<'_>> {
     [false, true].into_iter().filter_map(|member_byte| {
         if frame.get(header_layout::LEN..prefix_layout::REFERENCE_MARKER)? != [0; 10] {
             return None;
@@ -469,13 +466,6 @@ fn step_views(frame: &[u8]) -> impl Iterator<Item = OccurrenceStepView<'_>> {
     })
 }
 
-/// The readings of `frame` whose item has a result and is not rolled back.
-pub(in crate::design::decode) fn settled_steps(
-    frame: &[u8],
-) -> impl Iterator<Item = OccurrenceStepView<'_>> {
-    step_views(frame).filter(|step| step.flags == [false; 2])
-}
-
 /// The occurrence relation that `frame` holds in `form`, whichever timeline
 /// item its scope reference names.
 pub(in crate::design::decode) fn settled_step(
@@ -492,7 +482,7 @@ pub(in crate::design::decode) fn settled_step(
         ItemForm::Unslotted => &[plain::LEN, typed::LEN],
     };
     lengths.contains(&frame.len()).then_some(())?;
-    settled_steps(frame).next()
+    occurrence_steps(frame).find(OccurrenceStepView::is_settled)
 }
 
 fn step_frame(
@@ -501,7 +491,7 @@ fn step_frame(
     owner: u32,
     owner_type: &str,
 ) -> ReadResult<OccurrenceStep> {
-    let step = step_views(frame)
+    let step = occurrence_steps(frame)
         .find(|step| {
             let (target, type_guid) = step.scope;
             target == u64::from(owner)

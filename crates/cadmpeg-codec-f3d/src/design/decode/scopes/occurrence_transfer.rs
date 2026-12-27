@@ -2,7 +2,7 @@
 //! Read component paste relations without requiring a neutral occurrence join.
 
 use super::component_context::{context_owner, paired_owner};
-use super::derived_instance::{settled_steps, StepReference};
+use super::derived_instance::{occurrence_steps, StepReference};
 use super::shared_frames::{rigid_transform_at, zeros};
 use crate::design::decode::meta::StreamTypes;
 use crate::design::decode::removed_occurrences::removal_key;
@@ -416,7 +416,7 @@ fn relation_targets(
         .filter(|at| *at < scope_at)
         .filter_map(|at| {
             let paired = paired_after(bytes, records, at, index)?;
-            let step = settled_steps(bytes.get(at..paired)?).find(|step| {
+            let step = occurrence_steps(bytes.get(at..paired)?).find(|step| {
                 nonzero(step.middle).is_some()
                     && nonzero(step.scope).is_some_and(|scope| {
                         expected_scope.is_none_or(|expected| expected == scope)
@@ -667,3 +667,6 @@ fn cut_source_world_placement(
     }
     found
 }
+
+#[cfg(test)]
+mod tests;
