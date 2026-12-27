@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::super::{PlaneFrame, Sampled};
-use super::{changed_regions, Change};
+use super::{changed_regions, outlines, Change};
 use crate::design::extrude_travel::{ExtrudeTravel, TravelEnd, TravelSides, TravelStart};
 use crate::design::geometry::{AtomicSketchRegion, ProfileGeometryWork};
 use crate::design::profile_select::ring_names::RingNames;
@@ -17,6 +17,7 @@ use cadmpeg_f3d_native::history_records::{
     AsmHistoricalOptionalCarrierBinding, AsmHistoricalPlane, AsmHistoricalPoint,
     AsmHistoricalRelation, AsmHistoricalTopology, AsmHistoricalTopologyDelta,
 };
+use cadmpeg_f3d_native::records::feature::extrude::profile_places::DesignProfilePlaces;
 use cadmpeg_f3d_native::records::feature::extrude::DesignExtrudeOperation;
 use cadmpeg_ir::design::ids::{SketchEntityId, SketchId};
 use cadmpeg_ir::geometry::procedural_curves::DirectedParameterRange;
@@ -26,6 +27,10 @@ use std::collections::BTreeSet;
 mod cylinders;
 mod idle_regions;
 mod islands;
+mod other_component;
+mod ring_sides;
+mod splines;
+mod stored_holes;
 
 const TOLERANCE: f64 = 1.0e-6;
 const BODY: i64 = 1;
@@ -255,6 +260,17 @@ fn regions_with_names(
     travel: &ExtrudeTravel,
     names: Option<&RingNames>,
 ) -> Option<(Vec<SketchProfileRegion>, usize)> {
+    regions_in_component(entities, [before, after], travel, names, None)
+}
+
+/// As [`regions_with_names`], for a Sketch in another component.
+fn regions_in_component(
+    entities: &[SketchEntity],
+    [before, after]: [(AsmHistoricalTopology, Vec<AsmEntityVersion>); 2],
+    travel: &ExtrudeTravel,
+    names: Option<&RingNames>,
+    places: Option<&DesignProfilePlaces>,
+) -> Option<(Vec<SketchProfileRegion>, usize)> {
     let states = [(2, after), (1, before)]
         .into_iter()
         .map(|(state, (topology, versions))| {
@@ -279,7 +295,7 @@ fn regions_with_names(
     let shown = crate::test_support::with_decode_context(|ctx| {
         let work = ProfileGeometryWork::new();
         changed_regions(
-            &sketch(),
+            (&sketch(), places),
             ScopedExtrudeProfileResolution {
                 entities,
                 spatial_entities: &[],
@@ -1414,10 +1430,24 @@ fn picks_beside_a_wall_on_the_shared_edge(opposite: bool) -> bool {
     let cut = DesignExtrudeOperation::Cut;
     let through = travel(cut, TravelSides::One(TravelEnd::ThroughAll));
     let work = ProfileGeometryWork::new();
-    super::picked(
-        &change, &through, &sampled, &entities, &work, TOLERANCE, None,
-    )
-    .is_some()
+    crate::test_support::with_decode_context(|ctx| {
+        let resolution = ScopedExtrudeProfileResolution {
+            entities: &entities,
+            spatial_entities: &[],
+            histories: &[],
+            linear_tolerance: TOLERANCE,
+            angular_tolerance: TOLERANCE,
+            profile_work: &work,
+            ctx,
+        };
+        let outlines = outlines(&sampled, resolution).unwrap().unwrap();
+        let read = (sampled.as_slice(), outlines.as_slice());
+        let shown = super::picked(&change, &through, read, resolution, None);
+        shown.is_some_and(|(shown, _)| {
+            let regions = shown.iter().map(|picked| picked.region).collect::<Vec<_>>();
+            super::holds_corners(&change, read, &regions, resolution)
+        })
+    })
 }
 
 #[test]

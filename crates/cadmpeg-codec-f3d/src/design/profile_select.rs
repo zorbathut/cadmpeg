@@ -566,7 +566,10 @@ struct ChangedMaterial {
 /// whole profile.
 fn changed_material_profile(
     scope: &DesignParameterScope,
-    sketch: Option<&crate::design::sketches::Sketch>,
+    (sketch, places): (
+        Option<&crate::design::sketches::Sketch>,
+        Option<&DesignProfilePlaces>,
+    ),
     travel: &crate::design::extrude_travel::ExtrudeTravel,
     selection: &SketchCurveSelectionResolution<'_>,
     resolution: &ExtrudeProfileResolution<'_>,
@@ -582,8 +585,13 @@ fn changed_material_profile(
     };
     let scoped = resolution.scoped(histories);
     let names = ring_names::RingNames::of_extrude(scope, sketch, selection, scoped);
-    let shown =
-        cap_regions::material::changed_regions(sketch, scoped, states, travel, names.as_ref())?;
+    let shown = cap_regions::material::changed_regions(
+        (sketch, places),
+        scoped,
+        states,
+        travel,
+        names.as_ref(),
+    )?;
     if let Some(mut shown) = shown {
         let operand = scope
             .extrude_profile()
@@ -609,7 +617,7 @@ fn changed_material_profile(
                 false
             }
             Checked::Refused
-                if travel.operation == DesignExtrudeOperation::NewBody && shown.ruled_out == 0 =>
+                if travel.operation == DesignExtrudeOperation::NewBody && !shown.uses_names() =>
             {
                 true
             }
@@ -2092,7 +2100,11 @@ fn bind_one_extrude_profile_selection_indexed(
             let (shown, assumptions) = resolution.profile_work.reading(|| {
                 changed_material_profile(
                     scope,
-                    planar_source.or_else(|| absent_curves::stored_sketch(scope, curve_resolution)),
+                    (
+                        planar_source
+                            .or_else(|| absent_curves::stored_sketch(scope, curve_resolution)),
+                        profile_places.as_ref(),
+                    ),
                     travel,
                     curve_resolution,
                     &resolution,
@@ -2158,8 +2170,7 @@ fn bind_one_extrude_profile_selection_indexed(
                             .ok()
                             .filter(|selected| {
                                 cut_away.as_ref().is_none_or(|(changed, _)| {
-                                    changed.shown.ruled_out > 0
-                                        || changed.shown.profile == *selected
+                                    changed.shown.uses_names() || changed.shown.profile == *selected
                                 })
                             })
                     {
@@ -2236,18 +2247,24 @@ fn bind_one_extrude_profile_selection_indexed(
                         outline_edits_text(changed.shown.edits)
                     };
                     let ChangedRegions {
-                        profile, ruled_out, ..
+                        profile,
+                        ruled_out,
+                        taken,
+                        ..
                     } = changed.shown;
-                    (ProfileRef::Planar(profile), ruled_out, assumptions, rings)
+                    let profile = ProfileRef::Planar(profile);
+                    (profile, (taken, ruled_out), assumptions, rings)
                 });
-            if let Some((selected, ruled_out, assumptions, rings)) =
+            if let Some((selected, (taken, ruled_out), assumptions, rings)) =
                 shown.filter(|(shown, ..)| !unstated(shown))
             {
                 resolution.profile_work.assume(assumptions);
                 *profile = selected;
                 *inferred = true;
-                let others = if ruled_out == 0 {
-                    "over every other region of its Sketch the step leaves material or air in its reach".to_owned()
+                let others = if taken > 0 {
+                    format!("{taken} further region(s) of its Sketch, over which the step has nothing to change, are assumed to be a part of it, because its stored rings run around more than half of each, and {ruled_out} are not")
+                } else if ruled_out == 0 {
+                    "over every other region of its Sketch the step leaves material or air in its reach, or a stored hole ring bounds the region".to_owned()
                 } else {
                     format!("{ruled_out} further region(s) of its Sketch, over which the step has nothing to change, are assumed to be no part of it, because its stored rings name no curve on a side of each that is older than a named curve")
                 };
