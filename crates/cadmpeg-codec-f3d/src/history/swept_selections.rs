@@ -304,7 +304,7 @@ impl OperandSources<'_> {
                                 nesting.inside(idx).is_empty().then_some(())?;
                                 Some(SketchRegion {
                                     outer,
-                                    holes: Vec::new(),
+                                    ..SketchRegion::new()
                                 })
                             })
                             .collect()
@@ -672,6 +672,7 @@ fn loop_region(sketch: &Sketch, loops: &SketchProfileLoops) -> Option<SketchRegi
             .iter()
             .map(|index| ring(*index))
             .collect::<Option<_>>()?,
+        ..SketchRegion::new()
     })
 }
 
@@ -717,6 +718,7 @@ fn nested_regions(
                     .iter()
                     .map(|hole| ring(sketch, *hole))
                     .collect::<Option<_>>()?,
+                ..SketchRegion::new()
             })
         })
         .collect()
