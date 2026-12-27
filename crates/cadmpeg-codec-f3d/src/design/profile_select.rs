@@ -596,7 +596,7 @@ fn changed_material_profile(
     let names = ring_names::RingNames::of_extrude(scope, sketch, selection, scoped);
     let shown =
         cap_regions::material::changed_regions(sketch, scoped, states, travel, names.as_ref())?;
-    if let Some(shown) = shown {
+    if let Some(mut shown) = shown {
         let operand = scope
             .extrude_profile()
             .filter(|operand| operand.planar_region_selection().is_some());
@@ -611,7 +611,15 @@ fn changed_material_profile(
         match checked {
             Checked::Agrees => return Ok(Some(shown)),
             Checked::Assumed(assumed) if assumed == shown.profile => return Ok(Some(shown)),
-            Checked::Assumed(_) | Checked::Stored(_) | Checked::Refused | Checked::Unread => {}
+            Checked::Rejoined(assumed) if assumed == shown.profile => {
+                shown.rejoined = true;
+                return Ok(Some(shown));
+            }
+            Checked::Assumed(_)
+            | Checked::Rejoined(_)
+            | Checked::Stored(_)
+            | Checked::Refused
+            | Checked::Unread => {}
         }
     }
     Ok(None)
@@ -1046,6 +1054,7 @@ fn bind_one_extrude_profile_selection_indexed(
         // Whether the curves of the profiles of the spatial Sketch state them.
         let mut curves_state_profiles = false;
         let mut transition_refused = false;
+        let mut refused_regions = None;
         let mut transition_loss = None;
         let edit_result = (|| -> Result<(), CodecError> {
             'feature_edit: {
@@ -1795,8 +1804,11 @@ fn bind_one_extrude_profile_selection_indexed(
                                 *profile = ProfileRef::Planar(stored);
                                 break 'feature_edit;
                             }
-                            Checked::Refused => {
+                            Checked::Refused | Checked::Rejoined(_) => {
                                 transition_refused = use_merged;
+                                if let (true, ProfileRef::Planar(shown)) = (use_merged, merged) {
+                                    refused_regions = Some(shown);
+                                }
                                 None
                             }
                         };
@@ -2190,11 +2202,11 @@ fn bind_one_extrude_profile_selection_indexed(
             let shown = shown.map(|(shown, assumptions)| {
                 (
                     ProfileRef::Planar(shown.profile),
-                    shown.ruled_out,
+                    (shown.ruled_out, shown.rejoined),
                     assumptions,
                 )
             });
-            if let Some((selected, ruled_out, assumptions)) =
+            if let Some((selected, (ruled_out, rejoined), assumptions)) =
                 shown.filter(|(shown, ..)| !unstated(shown))
             {
                 resolution.profile_work.assume(assumptions);
@@ -2205,8 +2217,13 @@ fn bind_one_extrude_profile_selection_indexed(
                 } else {
                     format!("{ruled_out} further region(s) of its Sketch, over which the step has nothing to change, are assumed to be no part of it, because its stored rings name no curve on a side of each that is older than a named curve")
                 };
+                let rings = if rejoined {
+                    "the outline runs along curves that no stored ring names only between curves of one ring that no longer meet"
+                } else {
+                    "no stored ring contradicts them"
+                };
                 losses.push(crate::loss::F3dLossCode::FeatureProfileTransitionRegionAssumed.note(
-                    format!("Feature {feature_id} takes its profile from the regions over which its stored step changes material; {others}, and no stored ring contradicts them (DR-4294).")
+                    format!("Feature {feature_id} takes its profile from the regions over which its stored step changes material; {others}, and {rings} (DR-4294).")
                 ));
             }
         }
@@ -2257,6 +2274,40 @@ fn bind_one_extrude_profile_selection_indexed(
                 ));
                 losses.push(crate::loss::F3dLossCode::FeatureProfileAfterStateCapAssumed.note(
                     format!("Feature {feature_id} selects the arrangement regions whose boundary equals both end sections of its new body and holds each curve that its outer rings name and its Sketch holds.")
+                ));
+            }
+        }
+
+        if stays_native(profile) {
+            let histories =
+                histories_of_scope(&scope.id, resolution.scope_histories, resolution.histories);
+            let (selected, assumptions) = resolution.profile_work.reading(|| {
+                absent_curves::beside_held_pieces(
+                    scope,
+                    curve_resolution,
+                    resolution.scoped(histories),
+                )
+            });
+            let mut selected = selected?;
+            if let (Some((area, _)), true) = (&selected, transition_refused) {
+                let shown = match (&refused_regions, planar_source) {
+                    (Some(shown), Some(sketch)) => transition_check::shows_part_of(
+                        shown,
+                        area,
+                        sketch,
+                        resolution.scoped(histories),
+                    )?,
+                    _ => false,
+                };
+                selected = selected.filter(|_| shown);
+            }
+            let selected = selected.map(|(area, absent)| (ProfileRef::Planar(area), absent));
+            if let Some((selected, absent)) = selected.filter(|(selected, _)| !unstated(selected)) {
+                resolution.profile_work.assume(assumptions);
+                *profile = selected;
+                *inferred = true;
+                losses.push(crate::loss::F3dLossCode::FeatureProfileRegionIdentitiesStale.note(
+                    format!("Feature {feature_id} takes its profile from its stored rings without the curves {absent:?}, which its Sketch does not hold; the listed pieces of the other curves close each ring, and each of these curves is assumed to have run along them (DR-4294).{contradiction}")
                 ));
             }
         }
