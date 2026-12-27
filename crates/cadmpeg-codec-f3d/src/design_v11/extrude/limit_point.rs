@@ -118,10 +118,17 @@ fn elsewhere(group: &Group, source: &Source<'_>) -> Option<LimitPoint> {
     if !placement.agrees_with(picked, POSE_TRANSLATION_MM, POSE_ROTATION) {
         return None;
     }
+    let position = picked.apply_point(limit.position.get())?;
+    // A pick without a context is in the frame of the Extrude.
+    let witness = if context.is_some() {
+        limit.position
+    } else {
+        position
+    };
     let pick = Picked {
         context,
         witness: Some(Witness {
-            point: Some(limit.position),
+            point: Some(witness),
             ..Witness::default()
         }),
         ..named(PickTarget::Native { within: None }, limit.record_index)
@@ -129,7 +136,7 @@ fn elsewhere(group: &Group, source: &Source<'_>) -> Option<LimitPoint> {
     Some(LimitPoint {
         is_vertex: true,
         selection: selections::selection(vec![pick]).ok()?,
-        position: picked.apply_point(limit.position.get())?,
+        position,
         height: Some(limit.height.get()),
     })
 }
