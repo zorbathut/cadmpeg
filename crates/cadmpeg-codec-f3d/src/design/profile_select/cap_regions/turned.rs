@@ -482,7 +482,7 @@ fn pieces<'a>(
     flat: &FlatAxis,
     resolution: ScopedExtrudeProfileResolution<'_>,
 ) -> Result<Option<Vec<Piece<'a>>>, CodecError> {
-    let mut places = HashMap::new();
+    let mut places: HashMap<_, usize> = HashMap::new();
     let mut pieces: Vec<Piece<'a>> = Vec::new();
     for (region, held) in sampled.iter().enumerate() {
         for ring in std::iter::once(region).chain(held.nested.iter().copied()) {
@@ -956,7 +956,7 @@ pub(in crate::design::profile_select) fn turned_regions(
         !shown.is_empty()
             && !shown
                 .iter()
-                .any(|region| sampled[*region].region.encloses_island)
+                .any(|region| sampled[*region].region.encloses_island())
     }) else {
         return Ok(None);
     };

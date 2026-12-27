@@ -201,7 +201,7 @@ impl BodySlotIndex {
                 .histories
                 .iter()
                 .position(|history| history.id == *id)?,
-            None => self.unique_history_state_pair(last, previous)?.0,
+            None => self.unique_history_state_pair(&scope.id, last, previous)?.0,
         };
         let history = &self.histories[index];
         history.links.pair(last, previous)?;
