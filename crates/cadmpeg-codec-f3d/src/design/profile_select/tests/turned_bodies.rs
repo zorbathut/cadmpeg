@@ -82,6 +82,7 @@ fn bind(
         profile: None,
         inferred: false,
         axis: None,
+        axis_stored: false,
         axis_sense: None,
         face_against: None,
         elsewhere,
