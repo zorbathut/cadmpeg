@@ -2146,6 +2146,39 @@ pub(super) fn decode(inputs: DesignInputs<'_>) -> Result<DesignOutputs, CodecErr
             &extrusions,
         )?,
     );
+    let mut sketchless = crate::design::decode::operands::sketch_profiles::sketchless_profiles(
+        ctx,
+        scan,
+        &design.design_construction_operand_groups,
+        &design.design_record_headers,
+        &extrusions,
+    )?;
+    crate::history::extrude_target::absent_sketch::component_turn::drop_turned(
+        scan,
+        &mut sketchless,
+        &crate::history::extrude_target::absent_sketch::component_turn::Sources {
+            scopes: &design.design_parameter_scopes,
+            types: &prereqs.design_types,
+            naming_spaces: &prereqs.design_component_naming_spaces,
+            occurrences: &prereqs.design_component_occurrences,
+        },
+    )?;
+    let cap_profiles = crate::history::extrude_target::absent_sketch::read(
+        &extrusions,
+        &sketchless,
+        &crate::history::extrude_target::absent_sketch::Inputs {
+            histories: &design.asm_histories,
+            scope_histories: &scope_histories,
+            linear_tolerance: geometry.tolerances.linear.get(),
+            angular_tolerance: geometry.tolerances.angular.get(),
+        },
+    );
+    losses.retain(|loss| !cap_profiles.iter().any(|read| read.settles(loss)));
+    losses.extend(
+        cap_profiles
+            .iter()
+            .map(crate::history::extrude_target::absent_sketch::CapProfile::loss),
+    );
     let member_records = crate::design::decode::operands::native_profiles::MemberRecords {
         groups: &design.design_construction_operand_groups,
         faces: &design.design_face_operands,
@@ -2160,6 +2193,7 @@ pub(super) fn decode(inputs: DesignInputs<'_>) -> Result<DesignOutputs, CodecErr
             !profile_faces
                 .iter()
                 .any(|(id, _)| *id == extrusion.scope.id)
+                && !cap_profiles.iter().any(|read| read.is_of(extrusion.scope))
         }),
         &member_records,
         &mut losses,
@@ -2211,6 +2245,10 @@ pub(super) fn decode(inputs: DesignInputs<'_>) -> Result<DesignOutputs, CodecErr
         &mut design.design_parameter_scopes,
         &design.design_body_recipe_operands,
     )?;
+    crate::history::extrude_target::absent_sketch::state(
+        &mut design.design_parameter_scopes,
+        cap_profiles,
+    );
     crate::design::decode::operands::limit_places::state_profiles(
         &mut design.design_parameter_scopes,
         &design.design_construction_operand_groups,
