@@ -1155,7 +1155,7 @@ fn attempt_deferred(
             Some(((stream.to_owned(), suffix), body.cloned()))
         })
         .collect::<stored_consumed::PairBodies>();
-    let unbound = output_states::unbound(records, scope, tails, &pairs);
+    let unbound = output_states::unbound(records, scope, tails, &pairs, walk.scope_histories);
     let read = match read {
         Ok(Ok(())) => current_base_deferred(&local, ir, scope, &mut items)
             .map(|()| Ok(()))
@@ -1255,7 +1255,7 @@ fn attempt(
             Some(((stream.to_owned(), suffix), body.cloned()))
         })
         .collect::<stored_consumed::PairBodies>();
-    let unbound = output_states::unbound(records, scope, tails, &pairs);
+    let unbound = output_states::unbound(records, scope, tails, &pairs, walk.scope_histories);
     let read = match read {
         Ok(Ok(())) => current_base(&local, ir, scope, &mut evaluations).map(|()| Ok(())),
         other => other,
@@ -1323,7 +1323,8 @@ pub(crate) fn commit_projection(
         }) => {
             losses.extend(found);
             ir.design.evaluations.extend(evaluations);
-            let restated = stored_consumed::restate(ctx, ir, scope, &pairs, losses)?;
+            let restated =
+                stored_consumed::restate(ctx, ir, scope, (&pairs, &unbound, &inferred), losses)?;
             let stated_outputs = StatedOutputs::read(ctx, ir, scope, &unbound, &inferred);
             let mut marks = Vec::new();
             super::input_faces::resolve(ctx, ir, scope, &mut marks, losses)?;
