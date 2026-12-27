@@ -1917,7 +1917,7 @@ impl<'a> Read<'a> {
         let (own, tool) = own
             .zip(tool)
             .ok_or("the design holds no occurrence that the locators of a tool name")?;
-        let reach = self.reach_between(own, tool, component);
+        let reach = self.reach_between(own, tool, component, None);
         let picked = located.places.source.placement_in(&located.places.own);
         Ok(ToolReach {
             context: reach.context,
