@@ -640,7 +640,7 @@ fn a_node_that_names_no_current_body_of_the_component_binds_nothing() {
 
 #[test]
 fn a_node_selects_among_the_bodies_that_its_recipe_links() {
-    let links: Links<'_> = &[(5, "1092", 7), (6, "1092", 8), (4, "1092", 8)];
+    let links: Links<'_> = &[(4, "1092", 8), (5, "1092", 7), (6, "1092", 8)];
     let nodes = [Some(TARGET_BODY), Some(TOOL_BODY), None];
     for (slot, bound) in [(6, Some(in_b(6, true))), (9, None)] {
         assert_eq!(
