@@ -596,10 +596,10 @@ fn changed_material_profile(
         let operand = scope
             .extrude_profile()
             .filter(|operand| operand.planar_region_selection().is_some());
-        let shown_by = if shown.ruled_out == 0 {
-            ShownBy::Material
-        } else {
+        let shown_by = if shown.uses_names() {
             ShownBy::Faces
+        } else {
+            ShownBy::Material
         };
         let checked = transition_check::of_extrude(
             &shown.profile,
