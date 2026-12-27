@@ -839,7 +839,7 @@ fn outlines<'a>(
 fn probes<'a>(
     region: &Sampled<'_>,
     outline: &Outline<'a>,
-    uses: &HashMap<UseKey<'a>, usize>,
+    uses: &HashMap<UseKey<'a>, Option<()>>,
     tolerance: f64,
 ) -> (Vec<Point2>, Vec<Point2>) {
     let pieces = outline
@@ -861,7 +861,7 @@ fn probes<'a>(
             _ => continue,
         };
         inside.push(inner);
-        if uses.get(key) == Some(&1) {
+        if uses.get(key) == Some(&Some(())) {
             outside.push(outer);
         }
     }
@@ -985,10 +985,8 @@ fn picked(
     names: Option<&RingNames>,
 ) -> Option<(Vec<Picked>, Vec<usize>)> {
     let outlines = outlines(sampled, entities, work)?;
-    let mut uses = HashMap::new();
-    for (key, _) in outlines.iter().flat_map(|outline| &outline.pieces) {
-        *uses.entry(*key).or_insert(0_usize) += 1;
-    }
+    let pieces = outlines.iter().flat_map(|outline| &outline.pieces);
+    let uses = cadmpeg_core::decode::unique_index(pieces.map(|(key, _)| (*key, ())));
     let points = uses.len().checked_mul(3)?.checked_add(sampled.len())?;
     let faces = change.before.faces.checked_add(change.after.faces)?;
     if points.checked_mul(faces)? > MAX_COLUMN_FACES {
