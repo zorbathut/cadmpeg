@@ -3698,13 +3698,8 @@ fn definition_component_uuid(id: &ProductDefinitionId) -> Option<String> {
 
 fn component_pick(path: OccurrencePath) -> Picked {
     Picked {
-        target: PickTarget::Component,
         context: Some(PickContext::Occurrence(path)),
-        native: None,
-        domain: None,
-        witness: None,
-        resolved: None,
-        resolution: None,
+        ..Picked::new(PickTarget::Component)
     }
 }
 
