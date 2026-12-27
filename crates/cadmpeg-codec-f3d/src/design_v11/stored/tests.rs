@@ -704,6 +704,32 @@ fn bodies_that_move_by_different_maps_leave_the_placement_unstated() {
 }
 
 #[test]
+fn maps_that_differ_in_the_last_places_are_one_placement() {
+    let shift = crate::test_support::translation;
+    for (second, stated_transform) in [(3.0 + 1.0e-12, true), (3.0 + 1.0e-6, false)] {
+        let sources = [
+            (6, Some(shift(3.0, 0.0, 0.0))),
+            (7, Some(shift(second, 0.0, 0.0))),
+        ];
+        let document = moving(&[8, 9], &sources);
+        let stated = bound(document, &["b", "c"], &[(8, "b"), (9, "c")]).stated();
+        let FeatureOperation::Stored {
+            origin: StoredOrigin::Linked(link),
+            ..
+        } = &stated.operation
+        else {
+            panic!("expected linked bodies")
+        };
+        assert_eq!(link.transform.is_some(), stated_transform, "{second}");
+        assert_eq!(
+            stated.lost("the placement of the moved bodies"),
+            !stated_transform,
+            "{second}"
+        );
+    }
+}
+
+#[test]
 fn a_body_that_moves_between_two_occurrences_keeps_its_place_in_the_root() {
     let shift = crate::test_support::translation;
     let turn = [

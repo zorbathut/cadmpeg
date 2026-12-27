@@ -16,6 +16,7 @@ use crate::loss::F3dLossCode;
 use cadmpeg_f3d_native::records::feature::base_feature::{
     DesignBaseFeatureConstruction, DesignMovedBody,
 };
+use cadmpeg_f3d_native::records::sketch_placement::placements_agree;
 
 pub(super) mod consumed;
 
@@ -134,9 +135,12 @@ fn moved(
     else {
         return operation;
     };
-    let map = first
-        .map()
-        .filter(|map| moved.iter().all(|body| body.map().as_ref() == Some(map)));
+    let map = first.map().filter(|map| {
+        moved.iter().all(|body| {
+            body.map()
+                .is_some_and(|other| placements_agree(*map, other))
+        })
+    });
     let transform = map.and_then(crate::design::components::neutral_motion);
     if transform.is_none() {
         source.unread.push(UNREAD_PLACEMENT);
