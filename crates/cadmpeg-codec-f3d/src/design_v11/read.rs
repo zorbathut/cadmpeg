@@ -26,7 +26,7 @@ use cadmpeg_ir::design::refs::{Member, Position};
 use cadmpeg_ir::design::selection::{
     Anchor, DefinitionRef, MemberOrder, Members, NativeOwner, OccurrencePath, OrderedSelection,
     PickContext, PickDomain, PickResolution, PickTarget, Picked, Picks, PrincipalEntity, RuleTerm,
-    Selection, SelectionRule, UnresolvedPick, Witness,
+    Selection, SelectionRule, StepRef, UnresolvedPick, Witness,
 };
 use cadmpeg_ir::geometry::{InlineCurve, InlineSurface, ProceduralSurface};
 use cadmpeg_ir::ids::{BodyId, OccurrenceId, ProductDefinitionId, SubdId};
@@ -1886,15 +1886,40 @@ impl<'a> Read<'a> {
         occurrence: &OccurrenceId,
         component: Option<&ProductDefinitionId>,
     ) -> Option<Picked> {
-        Some(Picked {
-            target: PickTarget::Component,
-            context: Some(PickContext::Occurrence(self.path(occurrence, component)?)),
-            native: None,
-            domain: None,
-            witness: None,
-            resolved: None,
-            resolution: None,
-        })
+        self.path(occurrence, component).map(component_pick)
+    }
+
+    /// The pick of the component `occurrence` in a feature of `component`, and
+    /// the placement there of the component that contains it. The occurrence
+    /// keys `keys` lead to it and tell the placements of its container apart.
+    pub(super) fn held_component(
+        &self,
+        keys: &[DesignOccurrenceKey],
+        occurrence: &OccurrenceId,
+        component: Option<&'a ProductDefinitionId>,
+    ) -> Option<(Picked, Option<Transform>)> {
+        let Scope {
+            definition, places, ..
+        } = self.scope;
+        let owner = component.unwrap_or(definition);
+        let last = StepRef::Occurrence(occurrence.clone());
+        let named = (0..keys.len()).find_map(|from| {
+            let keys = keys.get(from..)?;
+            let (_, above) = keys.split_last()?;
+            let named = places.named(keys, owner)?;
+            if named.path.0.last()?.occurrence != last {
+                return None;
+            }
+            Some((named.path, places.named(above, owner)?.placement))
+        });
+        let (path, placement) = match named {
+            Some(named) => named,
+            None => (
+                places.path(occurrence, owner)?,
+                places.holder_placement(occurrence, owner),
+            ),
+        };
+        Some((component_pick(path), placement))
     }
 
     pub(super) fn datum(&self, plane: &DesignParameterScope) -> Option<Picked> {
@@ -2501,9 +2526,9 @@ impl<'a> Read<'a> {
 
     /// The pick of the plane that the record `record` selects by its entity
     /// identity `identity`, in a feature of `component`, or of the definition
-    /// of the scope: an origin plane of that component, or a work plane. A
-    /// component without a naming-space UUID stands for the root component of
-    /// the stream.
+    /// of the scope: an origin plane of that component, or a work plane, with
+    /// the context of a plane of another component. A component without a
+    /// naming-space UUID stands for the root component of the stream.
     pub(super) fn identified_plane(
         &self,
         scope: &'a DesignParameterScope,
@@ -2525,7 +2550,12 @@ impl<'a> Read<'a> {
         if let Some(entity @ OriginEntity::Plane(_)) = entity {
             return Some(origin_pick(record, entity));
         }
-        self.constructed_plane(scope, stream, identity)
+        let pick = self.constructed_plane(scope, stream, identity)?;
+        let plane = self.work_plane_for_identity(scope, identity)?;
+        Some(Picked {
+            context: self.datum_context(plane, component),
+            ..pick
+        })
     }
 
     /// The pick of the work plane at the record after `identity`, where the
@@ -3657,6 +3687,18 @@ fn definition_component_uuid(id: &ProductDefinitionId) -> Option<String> {
     let (prefix, uuid) = trimmed.rsplit_once("model:component#")?;
     let valid_prefix = prefix.is_empty() || prefix.ends_with([':', '@', '/']);
     (valid_prefix && !uuid.is_empty() && !uuid.contains('/')).then(|| uuid.to_ascii_lowercase())
+}
+
+fn component_pick(path: OccurrencePath) -> Picked {
+    Picked {
+        target: PickTarget::Component,
+        context: Some(PickContext::Occurrence(path)),
+        native: None,
+        domain: None,
+        witness: None,
+        resolved: None,
+        resolution: None,
+    }
 }
 
 fn principal(entity: OriginEntity) -> PickTarget {
