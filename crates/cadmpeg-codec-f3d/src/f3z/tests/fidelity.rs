@@ -638,9 +638,10 @@ fn an_archive_root_keeps_its_history_bindings_without_a_walk_of_its_states() {
             .iter()
             .map(|member| session.decode_member(member.id()).unwrap())
             .collect::<Vec<_>>();
-        let [root] = members.as_mut_slice() else {
-            panic!("one member")
-        };
+        let root = members
+            .iter_mut()
+            .find(|member| member.id() == "root.f3d")
+            .unwrap();
         let scopes = [(101, 3), (102, 2)].map(|(record, state)| {
             let mut scope = DesignParameterScope::try_empty(
                 &format!("{STREAM}:design-parameter-scope#{record}"),
