@@ -1580,14 +1580,6 @@ impl<'a> Read<'a> {
         component: Option<&ProductDefinitionId>,
         owner: Option<&ProductDefinitionId>,
     ) -> Option<LimitReach> {
-        self.place_reach((&limit.own, &limit.target), component)
-    }
-
-    pub(super) fn place_reach(
-        &self,
-        (own, target): (&DesignOccurrencePlace, &DesignOccurrencePlace),
-        component: Option<&ProductDefinitionId>,
-    ) -> Option<LimitReach> {
         let Scope {
             definition, places, ..
         } = self.scope;
