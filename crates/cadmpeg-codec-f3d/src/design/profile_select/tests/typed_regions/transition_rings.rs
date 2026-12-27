@@ -35,6 +35,8 @@ const LEFT: u64 = 112;
 const DIVIDER: u64 = 115;
 const UNLISTED: u64 = 118;
 const CONSTRUCTION: u64 = 121;
+/// The identity of a curve with tail marker 1.
+const MARKED: u64 = 97;
 const ELLIPSE: u64 = 133;
 
 type Segment = (u64, (f64, f64), (f64, f64));
@@ -84,6 +86,9 @@ enum After {
     InsertedCap,
     /// A Cut takes the material between x 8 and 12 out of a body.
     CutAway,
+    /// A Cut takes the material between x 8 and 12 out of a body that begins
+    /// at x 8.
+    CutBesideAir,
     /// A Cut takes the material beyond x 8 out of a body, and an ellipse whose
     /// center lies at this x is no curve of the arrangement.
     CutAtEllipse(f64),
@@ -103,7 +108,10 @@ struct Bound {
 
 impl After {
     fn cuts(self) -> bool {
-        matches!(self, Self::CutAway | Self::CutAtEllipse(_))
+        matches!(
+            self,
+            Self::CutAway | Self::CutBesideAir | Self::CutAtEllipse(_)
+        )
     }
 }
 
@@ -151,7 +159,11 @@ fn bind_with_work(
     let sketch_id = neutral_sketch_id(&placements[0]);
     let curves = (1..)
         .zip(segments)
-        .map(|(record, (id, ..))| stream_sketch_curve(record, *id, secondary(*id)))
+        .map(|(record, (id, ..))| {
+            let mut curve = stream_sketch_curve(record, *id, secondary(*id));
+            curve.tail_marker = (*id == MARKED).then_some(1);
+            curve
+        })
         .collect::<Vec<_>>();
     let mut entities = segments
         .iter()
@@ -270,12 +282,13 @@ fn bind_with_work(
         let block = |slot, x| Block {
             slot,
             x,
-            depth: 10.0,
+            y: [0.0, 10.0],
             bottom: -1.0,
             tops: [2.0, 2.0],
         };
         let topology = match after {
             After::CutAway => body(&[block(11, [0.0, 8.0]), block(12, [12.0, 20.0])]),
+            After::CutBesideAir => body(&[block(12, [12.0, 20.0])]),
             After::CutAtEllipse(_) => body(&[block(11, [0.0, 8.0])]),
             After::Added(_) => body(&[Block {
                 bottom: 0.0,
@@ -291,7 +304,12 @@ fn bind_with_work(
         if inserted {
             let mut older = crate::test_support::history::linked_state(1, None);
             if after.cuts() {
-                older.1 = Some(body(&[block(10, [0.0, 20.0])]));
+                let low = if after == After::CutBesideAir {
+                    8.0
+                } else {
+                    0.0
+                };
+                older.1 = Some(body(&[block(10, [low, 20.0])]));
             }
             states.push(older);
         }
@@ -876,6 +894,52 @@ fn a_ring_with_a_lost_curve_takes_the_region_whose_material_a_cut_removes() {
     }
 }
 
+/// The Cut of `MIDDLE_PART` beside air over the left part, whose outer side
+/// has the identity `left`.
+fn cut_beside_air(form: Form, left: u64, members: &[Member]) -> Bound {
+    let mut rectangle = RECTANGLE;
+    rectangle[3].0 = left;
+    let mut segments = rectangle.to_vec();
+    segments.extend([DIVIDED, SECOND]);
+    bind_with_work(
+        &ProfileGeometryWork::new(),
+        form,
+        &segments,
+        &[&rectangle],
+        &[(0, false, members)],
+        (None, After::CutBesideAir),
+    )
+}
+
+#[test]
+fn a_part_over_air_is_left_out_when_the_rings_omit_an_older_side_of_it() {
+    const LATER: u64 = LOST + 6;
+    for form in [Form::Counted, Form::Group] {
+        let bound = cut_beside_air(form, LEFT, &MIDDLE_PART);
+        assert_eq!(bound.regions().len(), 1);
+        let loss = bound
+            .losses
+            .iter()
+            .find(|loss| loss.code == F3dLossCode::FeatureProfileTransitionRegionAssumed.kind())
+            .unwrap();
+        assert!(loss.message.contains("1 further region"), "{loss:?}");
+
+        let mut named = MIDDLE_PART.to_vec();
+        named.push((LEFT, [1, 1]));
+        for (left, members) in [
+            (LATER, MIDDLE_PART.to_vec()),
+            (MARKED, MIDDLE_PART.to_vec()),
+            (LEFT, named),
+        ] {
+            let bound = cut_beside_air(form, left, &members);
+            assert!(!matches!(
+                &bound.profile,
+                ProfileRef::Planar(PlanarProfileRef::SketchRegions { .. })
+            ));
+        }
+    }
+}
+
 const RING_OFF_THE_MIDDLE: [Member; 5] = [
     (BOTTOM, [2, 3]),
     (LOST, [1, 1]),
@@ -1001,6 +1065,69 @@ fn a_new_body_at_its_stored_place_is_read_after_the_shown_regions_are_refused() 
     assert!(bound.holds(F3dLossCode::FeatureProfileAfterStateCapAssumed));
 }
 
+fn is_native(bound: &Bound) -> bool {
+    !matches!(
+        &bound.profile,
+        ProfileRef::Planar(PlanarProfileRef::SketchRegions { .. })
+    )
+}
+
+/// The Cut takes the middle part. Its dividers met in a ring with the bottom
+/// side when the ring was stored, and end at the top side now.
+#[test]
+fn an_unnamed_curve_joins_two_curves_of_a_ring_that_no_longer_meet() {
+    let ring = [(BOTTOM, [2, 3]), (UNLISTED, [1, 1]), (DIVIDER, [1, 1])];
+    for form in [Form::Counted, Form::Group] {
+        let bound = cut_away(form, &ring);
+        let [SketchProfileRegion::Trimmed { outer_boundary, .. }] = bound.regions() else {
+            panic!("one trimmed region: {:?}", bound.profile);
+        };
+        let top = neutral_sketch_curve_id(&neutral_sketch_id(&placement()), TOP, 0);
+        assert!(outer_boundary.iter().any(|use_| use_.entity == top));
+        let loss = bound
+            .losses
+            .iter()
+            .find(|loss| loss.code == F3dLossCode::FeatureProfileTransitionRegionAssumed.kind())
+            .unwrap();
+        assert!(loss.message.contains("no longer meet"), "{loss:?}");
+    }
+}
+
+/// The part that the Cut leaves beside the middle part has both curves too. Its
+/// cap states the profile of a counted ring; a group names no curve for a cap.
+#[test]
+fn an_unnamed_curve_between_curves_that_meet_does_not_show_the_changed_material() {
+    let ring = [(BOTTOM, [2, 3]), (DIVIDER, [1, 1])];
+    for form in [Form::Counted, Form::Group] {
+        let bound = cut_away(form, &ring);
+        assert!(!bound.holds(F3dLossCode::FeatureProfileTransitionRegionAssumed));
+        assert_eq!(
+            bound.holds(F3dLossCode::FeatureProfileAfterStateCapAssumed),
+            form == Form::Counted
+        );
+        assert_eq!(is_native(&bound), form == Form::Group);
+    }
+}
+
+#[test]
+fn an_unnamed_curve_between_curves_of_two_rings_keeps_the_native_pick() {
+    let left = [(BOTTOM, [2, 3]), (DIVIDER, [1, 1])];
+    let right = [(BOTTOM, [2, 3]), (UNLISTED, [1, 1])];
+    let mut segments = RECTANGLE.to_vec();
+    segments.extend([DIVIDED, SECOND]);
+    for form in [Form::Counted, Form::Group] {
+        let bound = bind_with_work(
+            &ProfileGeometryWork::new(),
+            form,
+            &segments,
+            &[&RECTANGLE],
+            &[(0, false, &left), (1, false, &right)],
+            (None, After::CutAway),
+        );
+        assert!(is_native(&bound));
+    }
+}
+
 /// `RECTANGLE` with a line that divides it and that no ring names.
 fn beside_a_lost_curve(form: Form, further: &[Segment], stored: Stored<'_>) -> Bound {
     let mut segments = RECTANGLE.to_vec();
@@ -1028,13 +1155,6 @@ fn sole_outline(bound: &Bound) -> (HashSet<SketchEntityId>, usize) {
     };
     let curves = outer_boundary.iter().map(|use_| use_.entity.clone());
     (curves.collect(), hole_boundaries.len())
-}
-
-fn is_native(bound: &Bound) -> bool {
-    !matches!(
-        &bound.profile,
-        ProfileRef::Planar(PlanarProfileRef::SketchRegions { .. })
-    )
 }
 
 #[test]
