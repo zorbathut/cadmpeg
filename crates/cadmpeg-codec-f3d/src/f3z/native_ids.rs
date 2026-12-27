@@ -107,6 +107,7 @@ fn identity_fields(arena: &str) -> &'static [FieldRule] {
             Root("output_bodies"),
             Root("unbound_outputs"),
             Under("placed_occurrences", "occurrences"),
+            Under("placed_occurrences", "mirror_seed"),
             Under("captured_positions", "occurrence"),
             Under("product_owner", "value"),
             Under("profile", "value"),
