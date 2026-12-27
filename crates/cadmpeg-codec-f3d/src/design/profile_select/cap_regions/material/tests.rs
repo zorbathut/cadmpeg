@@ -23,6 +23,7 @@ use cadmpeg_ir::geometry::procedural_curves::DirectedParameterRange;
 use cadmpeg_ir::math::{Point2, Point3};
 use std::collections::BTreeSet;
 
+mod cylinders;
 mod idle_regions;
 mod islands;
 
