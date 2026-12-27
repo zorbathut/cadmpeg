@@ -1465,7 +1465,7 @@ impl<'a> Read<'a> {
                 let held = Self::input(scope, selected.state_id, selected.entity, *slot)?;
                 Some(Picked {
                     witness: Some(held.witness.clone()),
-                    ..selections::picked(PickTarget::Native { within: None })
+                    ..Picked::new(PickTarget::Native { within: None })
                 })
             })
             .collect::<Option<_>>()
@@ -1579,6 +1579,14 @@ impl<'a> Read<'a> {
         (own, target): (&DesignOccurrencePlace, &DesignOccurrencePlace),
         component: Option<&ProductDefinitionId>,
         owner: Option<&ProductDefinitionId>,
+    ) -> Option<LimitReach> {
+        self.place_reach((&limit.own, &limit.target), component)
+    }
+
+    pub(super) fn place_reach(
+        &self,
+        (own, target): (&DesignOccurrencePlace, &DesignOccurrencePlace),
+        component: Option<&ProductDefinitionId>,
     ) -> Option<LimitReach> {
         let Scope {
             definition, places, ..
@@ -3164,7 +3172,7 @@ impl<'a> Read<'a> {
     ) -> Option<Selection<O>> {
         let single_pick = |target: PickTarget| match member_record {
             Some(record) => named(target, record),
-            None => selections::picked(target),
+            None => Picked::new(target),
         };
         let picks = match profile {
             DesignSelectedProfile::Sketch(sketch) => {
@@ -3175,14 +3183,14 @@ impl<'a> Read<'a> {
             DesignSelectedProfile::Entities(entities) => entities
                 .iter()
                 .map(|id| {
-                    let pick = || selections::picked(PickTarget::SketchEntity(id.clone()));
+                    let pick = || Picked::new(PickTarget::SketchEntity(id.clone()));
                     self.entity_ids.contains(id).then(pick)
                 })
                 .collect::<Option<_>>()?,
             DesignSelectedProfile::SpatialEntities(entities) => entities
                 .iter()
                 .map(|id| {
-                    let pick = || selections::picked(PickTarget::SpatialSketchEntity(id.clone()));
+                    let pick = || Picked::new(PickTarget::SpatialSketchEntity(id.clone()));
                     self.spatial_entity_ids.contains(id).then(pick)
                 })
                 .collect::<Option<_>>()?,
@@ -3190,9 +3198,8 @@ impl<'a> Read<'a> {
                 .iter()
                 .map(|piece| {
                     let pick = || {
-                        let mut pick = selections::picked(PickTarget::SpatialSketchEntity(
-                            piece.entity.clone(),
-                        ));
+                        let mut pick =
+                            Picked::new(PickTarget::SpatialSketchEntity(piece.entity.clone()));
                         pick.domain = piece
                             .interval
                             .map(|[start, end]| PickDomain::EdgeInterval { start, end });
@@ -3232,7 +3239,7 @@ impl<'a> Read<'a> {
                 (self.sketches.contains(sketch)
                     && uses.all(|usage| self.entity_ids.contains(&usage.entity)))
                 .then(|| {
-                    selections::picked(PickTarget::SketchRegion {
+                    Picked::new(PickTarget::SketchRegion {
                         sketch: sketch.clone(),
                         region: region.clone(),
                     })
@@ -3739,7 +3746,7 @@ pub(super) fn named(target: PickTarget, record: impl Into<i64>) -> Picked {
             codec: cadmpeg_ir::codec_id!("f3d"),
             value: NativeNameValue::Integers(vec![record.into()]),
         }),
-        ..selections::picked(target)
+        ..Picked::new(target)
     }
 }
 
