@@ -25,6 +25,7 @@ mod full_round_center;
 mod own_name;
 mod prior_feature;
 mod profile_copy;
+mod recipe_names;
 mod simple_recipe;
 mod tagged_face;
 
