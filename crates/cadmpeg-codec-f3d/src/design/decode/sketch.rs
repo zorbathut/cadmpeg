@@ -2,13 +2,15 @@
 //! Parse Design sketch placements, headers, relations, and geometry.
 
 use crate::loss::named_records::NamedRecords;
-use cadmpeg_core::decode::u64_from_index;
+use cadmpeg_core::decode::{u64_from_index, unique_index};
 use cadmpeg_f3d_native::bytes::empty_prologue_end;
 use cadmpeg_f3d_native::bytes::zeros_in;
 use cadmpeg_f3d_native::bytes::{lp_utf16_bounded, lp_utf16_bounded_view};
 use cadmpeg_f3d_native::records::identity::located_references;
 
-use cadmpeg_f3d_native::records::sketch_placement::{DesignSketchFrame, DesignSketchFrameForm};
+use cadmpeg_f3d_native::records::sketch_placement::{
+    placements_agree, DesignSketchFrame, DesignSketchFrameForm,
+};
 
 use crate::layout::sketch_typed_compact_member_head as typed_compact;
 use cadmpeg_core::container::ContainerRole;
@@ -35,6 +37,7 @@ use crate::layout::sketch_explicit_member_head as marked_head;
 use crate::layout::sketch_item_geometry_member_run_head as member_run_head;
 use crate::layout::sketch_null_compact_member_head as null_compact;
 use crate::layout::sketch_null_explicit_member_head as null_head;
+use crate::layout::sketch_short_explicit_member_head as short_head;
 use crate::layout::sketch_typed_explicit_member_head as typed_head;
 use crate::loss::F3dLossCode;
 use cadmpeg_core::decode::View;
@@ -142,6 +145,11 @@ pub(crate) fn decode_sketch_placements(
             }
         }
     }
+    let sketch_entities = || entities.iter().filter(|entity| entity.in_sketch_module());
+    let mut entity_offsets = unique_index(sketch_entities().filter_map(|entity| {
+        let key = (native_stream(&entity.id)?, entity.entity_id.suffix());
+        Some((key, entity.byte_offset))
+    }));
     for scope in scopes
         .iter()
         .filter(|scope| design_feature_family(&scope.kind()) == Some(DesignFeatureFamily::Sketch))
@@ -185,6 +193,10 @@ pub(crate) fn decode_sketch_placements(
         if let Some(mut placement) =
             parse_scope_sketch_placement(bytes, frame, scope.record_index, entity_id, records)
         {
+            let entity_at = entity_offsets.remove(&(stream_scope.as_str(), entity_id.suffix()));
+            if let Some(entity_at) = entity_at.flatten() {
+                placement = in_own_frame(bytes, placement, entity_at, records, losses);
+            }
             placement.id = design_record_id(
                 &entry.name,
                 ":design-sketch-placement#",
@@ -194,7 +206,6 @@ pub(crate) fn decode_sketch_placements(
             out.push(placement);
         }
     }
-    let sketch_entities = || entities.iter().filter(|entity| entity.in_sketch_module());
     let offsets = EntityOffsets::of(sketch_entities());
     let scope_placed = out
         .iter()
@@ -884,13 +895,19 @@ fn parse_member_run_head_placement(
                     paired_byte_offset: u64_from_index(paired_at),
                 }
             }
-            null_head::LEN | marked_head::LEN | typed_head::LEN => {
+            null_head::LEN | short_head::LEN | marked_head::LEN | typed_head::LEN => {
                 let (zero_run, transform_at, padding, closing_reference) = match frame_length {
                     null_head::LEN => (
                         null_head::ZERO_RUN,
                         null_head::TRANSFORM,
                         null_head::PADDING,
                         null_head::CLOSING_REFERENCE,
+                    ),
+                    short_head::LEN => (
+                        short_head::ZERO_RUN,
+                        short_head::TRANSFORM,
+                        short_head::PADDING,
+                        short_head::CLOSING_REFERENCE,
                     ),
                     marked_head::LEN => (
                         marked_head::ZERO_RUN,
@@ -905,7 +922,9 @@ fn parse_member_run_head_placement(
                         typed_head::CLOSING_REFERENCE,
                     ),
                 };
-                if bytes.get(head_at + zero_run..head_at + transform_at) != Some(&[0u8; 11][..])
+                if bytes
+                    .get(head_at + zero_run..head_at + transform_at)
+                    .is_none_or(|run| run.iter().any(|byte| *byte != 0))
                     || (frame_length == typed_head::LEN
                         && cadmpeg_f3d_native::bytes::typed_local_reference_target(
                             bytes,
@@ -922,17 +941,21 @@ fn parse_member_run_head_placement(
                 {
                     return None;
                 }
-                if frame_length == null_head::LEN {
-                    DesignSketchFrameForm::MemberNullExplicit {
-                        paired_byte_offset: u64_from_index(paired_at),
+                let paired_byte_offset = u64_from_index(paired_at);
+                match frame_length {
+                    null_head::LEN => DesignSketchFrameForm::MemberNullExplicit {
+                        paired_byte_offset,
                         transform,
-                    }
-                } else {
-                    DesignSketchFrameForm::MemberExplicit {
-                        paired_byte_offset: u64_from_index(paired_at),
+                    },
+                    short_head::LEN => DesignSketchFrameForm::MemberShortExplicit {
+                        paired_byte_offset,
+                        transform,
+                    },
+                    _ => DesignSketchFrameForm::MemberExplicit {
+                        paired_byte_offset,
                         transform,
                         typed_reference: frame_length == typed_head::LEN,
-                    }
+                    },
                 }
             }
             _ => return None,
@@ -952,6 +975,52 @@ fn parse_member_run_head_placement(
         record_index: head_index,
         paired_class_tag,
     })
+}
+
+/// Whether `own` and `scope` have the same axes and the same plane.
+fn frames_share_plane(own: &[[f64; 4]; 4], scope: &[[f64; 4]; 4]) -> bool {
+    let depth = own
+        .iter()
+        .zip(scope)
+        .take(3)
+        .map(|(own, scope)| (own[3] - scope[3]) * scope[2])
+        .sum::<f64>();
+    let mut beside = *own;
+    for (row, scope) in beside.iter_mut().zip(scope).take(3) {
+        row[3] = scope[3] + depth * scope[2];
+    }
+    placements_agree(beside, *scope)
+}
+
+/// `placement` with the frame that the Sketch stores for its own coordinates.
+/// The frame of a scope can have another origin in the same plane.
+fn in_own_frame(
+    bytes: &[u8],
+    placement: DesignSketchPlacement,
+    entity_byte_offset: u64,
+    records: &IndexedRecordOffsets,
+    losses: &mut Vec<LossNote>,
+) -> DesignSketchPlacement {
+    let own =
+        parse_member_run_head_placement(bytes, entity_byte_offset, &placement.entity_id, records);
+    match own {
+        Some(own) if frames_share_plane(own.transform(), placement.transform()) => {
+            DesignSketchPlacement {
+                scope_record_index: placement.scope_record_index,
+                ..own
+            }
+        }
+        Some(own) => {
+            losses.push(F3dLossCode::SketchOriginAssumed.note(format!(
+                "Sketch {} stores its own frame in record {} with other axes or another plane than the placement frame {} of its scope; the frame of the scope places it.",
+                placement.entity_id.as_str(),
+                own.record_index,
+                placement.record_index
+            )));
+            placement
+        }
+        None => placement,
+    }
 }
 
 pub(in crate::design) fn parse_scope_sketch_placement(
