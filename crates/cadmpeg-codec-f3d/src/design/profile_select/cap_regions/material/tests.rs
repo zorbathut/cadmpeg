@@ -23,6 +23,7 @@ use cadmpeg_ir::math::{Point2, Point3};
 use cadmpeg_ir::scalar::DirectedParameterRange;
 use std::collections::BTreeSet;
 
+mod cylinders;
 mod idle_regions;
 mod islands;
 
