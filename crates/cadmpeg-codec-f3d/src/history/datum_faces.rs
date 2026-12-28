@@ -11,7 +11,7 @@ use super::brep_source::{
 use super::face_operand_history::{
     bind_historical_recipe_reference_candidates, historical_recipe_faces,
 };
-use super::feature_states::FeatureStates;
+use super::feature_states::{last_states, FeatureStates};
 use super::recipe_index::{RecipeTopologyCache, ReferenceJoin};
 use crate::design::decode::own_reference::precedes_closing_table;
 use cadmpeg_core::CodecError;
@@ -58,8 +58,8 @@ pub(crate) fn bind_datum_face_history(
         .filter(|scope| kinds.contains(&scope.kind()) && scope.history_state_id().is_none())
         .filter_map(|scope| {
             let stream = cadmpeg_f3d_native::ids::native_stream(&scope.id)?;
-            let state = features.before(scope).last()?.left.known()?;
-            Some(((stream, scope.record_index), state))
+            let states = last_states(features.before(scope));
+            (!states.is_empty()).then_some(((stream, scope.record_index), states))
         })
         .collect::<HashMap<_, _>>();
     if datum_scopes.is_empty() {
@@ -80,19 +80,31 @@ pub(crate) fn bind_datum_face_history(
                 && operand.alternate_selector_candidate_faces.is_empty()
                 && !precedes_closing_table(&operand.recipe_prefix_bytes)
         })
-        .filter_map(|(position, operand)| {
-            let stream = cadmpeg_f3d_native::ids::native_stream(&operand.id)?;
-            let &(history_index, state_index) =
-                datum_scopes.get(&(stream, operand.scope_record_index))?;
-            let record_index = i64::from(*record_indices.get(operand.recipe_id.as_str())?);
-            let same_brep =
-                historical_brep_source(&histories[history_index].id).is_none_or(|source| {
-                    operand
-                        .candidate_faces
-                        .iter()
-                        .all(|face| active_brep_face_matches_source(face, source))
-                });
-            same_brep.then_some((history_index, state_index, (position, record_index)))
+        .flat_map(|(position, operand)| {
+            let Some(stream) = cadmpeg_f3d_native::ids::native_stream(&operand.id) else {
+                return Vec::new();
+            };
+            let Some(states) = datum_scopes.get(&(stream, operand.scope_record_index)) else {
+                return Vec::new();
+            };
+            let Some(&record_index) = record_indices.get(operand.recipe_id.as_str()) else {
+                return Vec::new();
+            };
+            let record_index = i64::from(record_index);
+            states
+                .iter()
+                .filter(|&&(history_index, _)| {
+                    historical_brep_source(&histories[history_index].id).is_none_or(|source| {
+                        operand
+                            .candidate_faces
+                            .iter()
+                            .all(|face| active_brep_face_matches_source(face, source))
+                    })
+                })
+                .map(|&(history_index, state_index)| {
+                    (history_index, state_index, (position, record_index))
+                })
+                .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
     let shared: &[DesignFaceOperand] = operands;
@@ -152,9 +164,15 @@ pub(crate) fn bind_datum_face_history(
             }
         },
     );
+    let mut resolved = HashMap::<usize, Option<RecipeCandidates>>::new();
     for (position, candidates) in batches.into_iter().flatten() {
         let (faces, unreferenced) = candidates?;
         if faces.len() == unreferenced.len() + 1 {
+            cadmpeg_core::decode::insert_unique(&mut resolved, position, (faces, unreferenced));
+        }
+    }
+    for (position, found) in resolved {
+        if let Some((faces, unreferenced)) = found {
             operands[position].candidate_faces = faces;
             operands[position].unreferenced_candidate_faces = unreferenced;
             operands[position].past_candidate_faces.clear();
