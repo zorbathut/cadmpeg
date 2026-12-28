@@ -314,8 +314,14 @@ fn decode_container<'a>(
     let protein_parts = protein.give_ups(ctx)?;
     let protein_members_unread = !protein_parts.is_empty();
     let protein_instances = protein.members;
-    let mut material_catalog =
-        crate::materials::project_catalog(ctx, &protein_instances, &mut admitted_entities)?;
+    let protein_definitions = protein.definitions;
+    let (mut material_catalog, physical_materials, conflicting_physical_materials) =
+        crate::materials::project_catalog(
+            ctx,
+            &protein_instances,
+            &protein_definitions,
+            &mut admitted_entities,
+        )?;
     let ProteinNativeRecords {
         assets: protein_assets,
         rejections: protein_rejections,
@@ -323,6 +329,7 @@ fn decode_container<'a>(
     } = project_protein_records(ctx, protein_instances)?;
     let mut ufrx_rejected = Rejections::default();
     ir.model.appearances = std::mem::take(&mut material_catalog.appearances);
+    ir.model.physical_materials = physical_materials;
     let protein_appearance_count = ir.model.appearances.len();
     let ufrx = project_ufrx_state(ctx, &container.ufrx, &mut ufrx_rejected)?;
     let protein_issue_records = protein_rejected.records;
@@ -1782,6 +1789,13 @@ fn decode_container<'a>(
                     losses.push(InventorLossCode::ProteinGuidAmbiguous.note(format!(
                         "The Protein catalog contains {} GUID(s) that name different textures; the first texture of each was used.",
                         material_catalog.ambiguous_textures.len()
+                    )));
+                }
+                if !conflicting_physical_materials.is_empty() {
+                    losses.push(InventorLossCode::ProteinGuidAmbiguous.note(format!(
+                        "The Protein catalog contains {} conflicting physical material GUID(s) ({}); the first reading of each was used.",
+                        conflicting_physical_materials.len(),
+                        conflicting_physical_materials.join(", ")
                     )));
                 }
                 losses.extend(
@@ -3923,19 +3937,8 @@ fn preview_bytes<'a>(value: &PropertyValue<'a>) -> Option<(&'a [u8], &'static st
         }
         _ => return None,
     };
-    let media_type = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        "image/jpeg"
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        "image/gif"
-    } else if bytes.starts_with(b"BM") {
-        "image/bmp"
-    } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
-        "image/tiff"
-    } else {
-        return None;
-    };
+    let media_type = cadmpeg_ir::assets::image_media_type_from_bytes(bytes)
+        .filter(|mime| *mime != "image/webp")?;
     Some((bytes, media_type))
 }
 
