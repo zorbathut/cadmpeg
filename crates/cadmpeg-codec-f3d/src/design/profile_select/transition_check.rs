@@ -231,7 +231,7 @@ pub(super) fn of_extrude(
     }
 }
 
-fn profile_groups<'a>(
+pub(super) fn profile_groups<'a>(
     scope: &'a DesignParameterScope,
     selection: &SketchCurveSelectionResolution<'a>,
 ) -> impl Iterator<Item = &'a DesignConstructionOperandGroup> {
@@ -987,7 +987,7 @@ fn outline_curves<'a>(
     )
 }
 
-fn lies_on<'a>(
+pub(super) fn lies_on<'a>(
     curve: &SketchEntityId,
     others: impl Iterator<Item = &'a SketchEntityId> + Clone,
     resolution: ScopedExtrudeProfileResolution<'_>,
