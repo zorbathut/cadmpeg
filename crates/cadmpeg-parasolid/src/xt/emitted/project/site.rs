@@ -5503,7 +5503,7 @@ mod tests {
         let base = SurfaceId::mint("test:sec:base#0").unwrap();
         ir.geometry.surfaces.push(Surface::new(
             base.clone(),
-            SurfaceGeometry::Solved(SolvedSurfaceGeometry::Plane(plane.clone())),
+            SurfaceGeometry::Solved(SolvedSurfaceGeometry::Plane(plane)),
         ));
         for (chain, &(depth, distance)) in chains.iter().enumerate() {
             let mut support = base.clone();
@@ -5524,7 +5524,7 @@ mod tests {
                     surface.clone(),
                     SurfaceGeometry::Procedural {
                         construction,
-                        cache: Some(SolvedSurfaceGeometry::Plane(plane.clone())),
+                        cache: Some(SolvedSurfaceGeometry::Plane(plane)),
                     },
                 ));
                 support = surface;
