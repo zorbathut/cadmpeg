@@ -1210,6 +1210,13 @@ impl FaceOperandPlan<'_> {
                 {
                     batch.withdrawals.losses.push(loss);
                 }
+                batch
+                    .withdrawals
+                    .losses
+                    .extend(super::deleted_named_face::bind_loft_section(
+                        operand,
+                        &transition,
+                    ));
                 select_tagged_face(
                     operand,
                     topology,
