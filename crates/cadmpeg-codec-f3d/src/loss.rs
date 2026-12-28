@@ -1033,6 +1033,8 @@ pub(crate) enum F3dLossCode {
     WriterAppearanceGuidAllocated,
     KernelDialectUnverified,
     KernelCarrierUnparseable,
+    KernelRecordsUnread,
+    GeometrySharedPcurveUnitConflict,
     DialectLayerCollision,
     TextHeaderNoncanonical,
     KernelHeaderToleranceUnresolved,
@@ -2263,6 +2265,8 @@ impl F3dLossCode {
             Self::WriterAppearanceGuidAllocated => "writer.appearance-guid-allocated",
             Self::KernelDialectUnverified => "source.kernel-dialect-unverified",
             Self::KernelCarrierUnparseable => "source.kernel-carrier-unparseable",
+            Self::KernelRecordsUnread => "source.kernel-records-unread",
+            Self::GeometrySharedPcurveUnitConflict => "geometry.shared-pcurve-unit-conflict",
             Self::DialectLayerCollision => "source.dialect-layer-collision",
             Self::TextHeaderNoncanonical => "brep.text-header-noncanonical",
             Self::KernelHeaderToleranceUnresolved => "brep.header-tolerance-unresolved",
@@ -3146,6 +3150,8 @@ impl F3dLossCode {
             | Self::SourceDialectUnverified
             | Self::KernelDialectUnverified
             | Self::KernelCarrierUnparseable
+            | Self::KernelRecordsUnread
+            | Self::GeometrySharedPcurveUnitConflict
             | Self::DialectLayerCollision
             | Self::TextHeaderNoncanonical
             | Self::KernelHeaderToleranceUnresolved
@@ -3289,6 +3295,9 @@ impl F3dLossCode {
             | Self::SolvedRecordUntyped
             | Self::KernelCarrierUnparseable
             | Self::TsplineRecordUntyped => LossTaxonomy::RecordNotTyped,
+            Self::KernelRecordsUnread | Self::GeometrySharedPcurveUnitConflict => {
+                LossTaxonomy::GeometryNotTransferred
+            }
             Self::ScopeOwnerUnresolved
             | Self::ScopeOwnerPositionAssumed
             | Self::ConstructionClosingFlagAssumed
@@ -5034,6 +5043,8 @@ mod tests {
                 "writer.appearance-guid-allocated",
                 "source.kernel-dialect-unverified",
                 "source.kernel-carrier-unparseable",
+                "source.kernel-records-unread",
+                "geometry.shared-pcurve-unit-conflict",
                 "source.dialect-layer-collision",
                 "brep.text-header-noncanonical",
                 "brep.header-tolerance-unresolved",
