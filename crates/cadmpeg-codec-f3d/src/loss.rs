@@ -277,6 +277,15 @@ pub(crate) enum F3dLossCode {
     AssemblyMotionBindingAssumed,
     AssemblyGeometricLinearAssumed,
     AssemblyGeometricAlignmentNative,
+    /// An angular GeometricRelationship joint whose angle is assumed to be
+    /// measured from the pose with opposed directions. That pose is settled for
+    /// a zero angle between planar faces, which the decoder does not tell from
+    /// cylindrical ones.
+    AssemblyGeometricAngleSenseAssumed,
+    /// A GeometricRelationship operand whose locators store another pose than
+    /// its operation table gives before the scope. The table selects the
+    /// occurrence.
+    AssemblyGeometricOperandPoseAssumed,
     AssemblyAdditionalOwnerMotionAssumed,
     AssemblyTailSlotUnverified,
     AssemblyScopeGrammarUnread,
@@ -1306,6 +1315,8 @@ impl F3dLossCode {
             Self::AssemblyConnectorOperandsAssumed => "assembly.connector-operands-assumed",
             Self::AssemblyGeometricLinearAssumed => "assembly.geometric-linear-assumed",
             Self::AssemblyGeometricAlignmentNative => "assembly.geometric-alignment-native",
+            Self::AssemblyGeometricAngleSenseAssumed => "assembly.geometric-angle-sense-assumed",
+            Self::AssemblyGeometricOperandPoseAssumed => "assembly.geometric-operand-pose-assumed",
             Self::AssemblyMotionBindingAssumed => "assembly.motion-binding-assumed",
             Self::AssemblyAdditionalOwnerMotionAssumed => {
                 "assembly.additional-owner-motion-assumed"
@@ -2588,6 +2599,8 @@ impl F3dLossCode {
             | Self::AssemblyConnectorOperandsAssumed
             | Self::AssemblyGeometricLinearAssumed
             | Self::AssemblyGeometricAlignmentNative
+            | Self::AssemblyGeometricAngleSenseAssumed
+            | Self::AssemblyGeometricOperandPoseAssumed
             | Self::AssemblyMotionBindingAssumed
             | Self::AssemblyAdditionalOwnerMotionAssumed
             | Self::AssemblyTailSlotUnverified
@@ -3905,6 +3918,8 @@ impl F3dLossCode {
             | Self::AssemblyConnectorOperandsAssumed
             | Self::AssemblyGeometricLinearAssumed
             | Self::AssemblyGeometricAlignmentNative
+            | Self::AssemblyGeometricAngleSenseAssumed
+            | Self::AssemblyGeometricOperandPoseAssumed
             | Self::AssemblyMotionBindingAssumed
             | Self::AssemblyAdditionalOwnerMotionAssumed
             | Self::AssemblyTailSlotUnverified
@@ -4377,6 +4392,8 @@ mod tests {
                 "assembly.motion-binding-assumed",
                 "assembly.geometric-linear-assumed",
                 "assembly.geometric-alignment-native",
+                "assembly.geometric-angle-sense-assumed",
+                "assembly.geometric-operand-pose-assumed",
                 "assembly.additional-owner-motion-assumed",
                 "assembly.tail-slot-unverified",
                 "assembly.scope-grammar-unread",
