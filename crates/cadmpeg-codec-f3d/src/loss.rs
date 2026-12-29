@@ -390,6 +390,10 @@ pub(crate) enum F3dLossCode {
     /// the new body.
     FeatureRevolveAxisTransitionAssumed,
     FeatureMirrorPlaneWorkPlaneAssumed,
+    /// The plane of a component mirror is read in the component that contains
+    /// the seed, and the axes of seed and copy do not confirm it, or that
+    /// component is placed in the component of the feature.
+    FeatureMirrorPlaneFrameAssumed,
     FeatureMirrorOriginPlaneFrameAssumed,
     FeatureMirrorWorkPlaneFrameAssumed,
     /// The plane selection of a Mirror binds no plane that is read, so the plane
@@ -1472,6 +1476,7 @@ impl F3dLossCode {
                 "feature.pattern-feature-seed-substituted"
             }
             Self::FeatureMirrorPlaneWorkPlaneAssumed => "feature.mirror-plane-work-plane-assumed",
+            Self::FeatureMirrorPlaneFrameAssumed => "feature.mirror-plane-frame-assumed",
             Self::FeatureMirrorOriginPlaneFrameAssumed => {
                 "feature.mirror-origin-plane-frame-assumed"
             }
@@ -2705,6 +2710,7 @@ impl F3dLossCode {
             | Self::FeatureOrderUnread
             | Self::FeaturePatternFeatureSeedSubstituted
             | Self::FeatureMirrorPlaneWorkPlaneAssumed
+            | Self::FeatureMirrorPlaneFrameAssumed
             | Self::FeatureMirrorOriginPlaneFrameAssumed
             | Self::FeatureMirrorWorkPlaneFrameAssumed
             | Self::FeatureMirrorPlaneStoredFrameAssumed
@@ -3514,6 +3520,7 @@ impl F3dLossCode {
             | Self::FeatureOrderUnread
             | Self::FeaturePatternFeatureSeedSubstituted
             | Self::FeatureMirrorPlaneWorkPlaneAssumed
+            | Self::FeatureMirrorPlaneFrameAssumed
             | Self::FeatureMirrorOriginPlaneFrameAssumed
             | Self::FeatureMirrorWorkPlaneFrameAssumed
             | Self::FeatureMirrorPlaneStoredFrameAssumed
@@ -4574,6 +4581,7 @@ mod tests {
                 "feature.revolve-axis-sense-assumed",
                 "feature.revolve-axis-transition-assumed",
                 "feature.mirror-plane-work-plane-assumed",
+                "feature.mirror-plane-frame-assumed",
                 "feature.mirror-origin-plane-frame-assumed",
                 "feature.mirror-work-plane-frame-assumed",
                 "feature.mirror-plane-stored-frame-assumed",
