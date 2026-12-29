@@ -765,6 +765,7 @@ pub(crate) enum F3dLossCode {
     FeatureProfilePolylineSideAssumed,
     FeatureProfileCapOutlineAssumed,
     FeatureProfileCapCarrierAssumed,
+    FeatureProfileCutFaceUnread,
     FeatureProfileShortestLoopAssumed,
     FeatureProfileHalfLineSpanAssumed,
     FeatureProfileHoleBoundaryInferred,
@@ -1925,6 +1926,7 @@ impl F3dLossCode {
             Self::FeatureProfilePolylineSideAssumed => "feature.profile-polyline-side-assumed",
             Self::FeatureProfileCapOutlineAssumed => "feature.profile-cap-outline-assumed",
             Self::FeatureProfileCapCarrierAssumed => "feature.profile-cap-carrier-assumed",
+            Self::FeatureProfileCutFaceUnread => "feature.profile-cut-face-unread",
             Self::FeatureProfileShortestLoopAssumed => "feature.profile-shortest-loop-assumed",
             Self::FeatureProfileHalfLineSpanAssumed => "feature.profile-half-line-span-assumed",
             Self::FeatureProfileHoleBoundaryInferred => "feature.profile-hole-boundary-inferred",
@@ -3012,6 +3014,7 @@ impl F3dLossCode {
             | Self::FeatureProfilePolylineSideAssumed
             | Self::FeatureProfileCapOutlineAssumed
             | Self::FeatureProfileCapCarrierAssumed
+            | Self::FeatureProfileCutFaceUnread
             | Self::FeatureProfileShortestLoopAssumed
             | Self::FeatureProfileHalfLineSpanAssumed
             | Self::FeatureProfileHoleBoundaryInferred
@@ -3821,6 +3824,7 @@ impl F3dLossCode {
             | Self::FeatureProfilePolylineSideAssumed
             | Self::FeatureProfileCapOutlineAssumed
             | Self::FeatureProfileCapCarrierAssumed
+            | Self::FeatureProfileCutFaceUnread
             | Self::FeatureProfileShortestLoopAssumed
             | Self::FeatureProfileHalfLineSpanAssumed
             | Self::FeatureProfileHoleBoundaryInferred
@@ -4894,6 +4898,7 @@ mod tests {
                 "feature.profile-polyline-side-assumed",
                 "feature.profile-cap-outline-assumed",
                 "feature.profile-cap-carrier-assumed",
+                "feature.profile-cut-face-unread",
                 "feature.profile-shortest-loop-assumed",
                 "feature.profile-half-line-span-assumed",
                 "feature.profile-hole-boundary-inferred",
