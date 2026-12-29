@@ -213,6 +213,7 @@ pub(crate) fn body_recipe_faces(
         let operand = operands.sole_member(group, ordinal, *record_index)?;
         if operand.references().is_empty()
             || operand.resolved_body_slot.is_none()
+            || operand.resolved_brep_source.is_some()
             || operand.resolved_body_face_slots.is_empty()
         {
             return None;
