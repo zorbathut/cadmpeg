@@ -850,7 +850,7 @@ pub(super) fn from_outlines(
             for middle in bridges {
                 let is_inside =
                     transition_check::is_inside(middle, &outline, held.sketch, resolution)?;
-                if is_inside != Some(true) {
+                if is_inside.is_none() {
                     return Ok(None);
                 }
             }

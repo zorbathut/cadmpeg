@@ -1210,7 +1210,7 @@ pub(super) fn removed_regions(
                 .point
                 .map(|point| MaterialChange::over(&planes, point))
                 .unwrap_or_default();
-            if change.lost && !gaps.is_empty() {
+            if change.lost && gaps.is_empty() {
                 return Ok(None);
             }
             if !change.kept {
