@@ -204,3 +204,30 @@ fn a_sweep_whose_curve_selection_closes_no_ring_has_a_loss() {
         (Vec::new(), vec![unresolved.to_string()])
     );
 }
+
+/// The ring of a half disc names both of two coincident lines, so its flags
+/// close it only with an assumption.
+#[test]
+fn a_sweep_that_reads_a_coincident_edge_has_a_loss() {
+    let circle = SketchGeometry::circle(
+        cadmpeg_ir::math::Point2::new(0.0, 0.0),
+        cadmpeg_ir::scalar::Length::new(5.0).unwrap(),
+    )
+    .unwrap();
+    let shapes = vec![
+        circle,
+        line((0.0, -6.0), (0.0, 6.0)),
+        line((0.0, -6.0), (0.0, 6.0)),
+    ];
+    let picked = DesignProfileRegionGroup {
+        region: exterior(&whole(&[1, 2, 3])),
+        further: Vec::new(),
+    };
+    let (regions, codes) = sections(shapes, picked);
+    assert!(
+        matches!(regions.as_slice(), [curves] if curves.contains(&1) && curves.len() > 1),
+        "{regions:?}"
+    );
+    let assumed = F3dLossCode::FeatureProfileCoincidentDirectionAssumed.kind();
+    assert_eq!(codes, [assumed.to_string()]);
+}
