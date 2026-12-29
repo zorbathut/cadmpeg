@@ -679,6 +679,14 @@ fn cut_selection(
     holed.extend(cut.iter().map(|index| window.openings[*index].clone()));
     let before = plane_faces(&[(1, 0.0, vec![plate.clone()]), (2, -5.0, vec![plate])]);
     let after = plane_faces(&[(3, 0.0, holed.clone()), (4, -5.0, holed)]);
+    cut_between(window, (before, after), work)
+}
+
+fn cut_between(
+    window: &BracedWindow,
+    (before, after): (AsmHistoricalTopology, AsmHistoricalTopology),
+    work: &crate::design::geometry::ProfileGeometryWork,
+) -> Option<super::ResolvedProfileSelection> {
     let history = cut_history(before, after);
     let ctx = cadmpeg_core::decode::test_support::service_decode_context();
     let resolution = super::super::ScopedExtrudeProfileResolution {
@@ -698,6 +706,81 @@ fn cut_selection(
         RemovedScope::StoredProfile,
     )
     .unwrap()
+}
+
+/// The states around a cut of the four openings through a plate. The plate had
+/// the openings `open_below` in its lower face before the cut.
+fn window_cut(
+    window: &BracedWindow,
+    open_below: &[usize],
+) -> (AsmHistoricalTopology, AsmHistoricalTopology) {
+    let plate = vec![(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
+    let holed = |openings: &[usize]| {
+        std::iter::once(plate.clone())
+            .chain(openings.iter().map(|index| window.openings[*index].clone()))
+            .collect::<Vec<_>>()
+    };
+    let all = holed(&[0, 1, 2, 3]);
+    (
+        plane_faces(&[(1, 0.0, holed(&[])), (2, -5.0, holed(open_below))]),
+        plane_faces(&[(3, 0.0, all.clone()), (4, -5.0, all)]),
+    )
+}
+
+#[test]
+fn a_cut_face_with_a_sampled_edge_confirms_the_regions_of_a_proven_plane() {
+    use crate::loss::F3dLossCode;
+    let window = braced_window();
+    let (mut before, mut after) = window_cut(&window, &[]);
+    for topology in [&mut before, &mut after] {
+        topology.curve_axes.remove(1);
+    }
+    let work = ProfileGeometryWork::new();
+    let Some(ResolvedProfileSelection::Regions(regions)) =
+        cut_between(&window, (before, after), &work)
+    else {
+        panic!("the regions of the proven plane");
+    };
+    assert_eq!(regions.len(), 4);
+    work.finish_selection();
+    let losses = work.losses();
+    for code in [
+        F3dLossCode::FeatureProfileCutRegionsAssumed,
+        F3dLossCode::FeatureProfileCapCarrierAssumed,
+    ] {
+        assert!(
+            losses.iter().any(|loss| loss.code == code.kind()),
+            "{losses:?}"
+        );
+    }
+}
+
+#[test]
+fn a_region_that_only_a_sampled_cut_face_loses_refuses_the_selection() {
+    let window = braced_window();
+    let work = ProfileGeometryWork::new();
+    let proven = cut_between(&window, window_cut(&window, &[2, 3]), &work);
+    assert!(matches!(
+        proven,
+        Some(ResolvedProfileSelection::Regions(regions)) if regions.len() == 4
+    ));
+    let (mut before, mut after) = window_cut(&window, &[2, 3]);
+    for topology in [&mut before, &mut after] {
+        topology.curve_axes.remove(1);
+    }
+    assert!(cut_between(&window, (before, after), &work).is_none());
+}
+
+#[test]
+fn a_cut_face_that_no_reading_follows_refuses_the_selection() {
+    let window = braced_window();
+    let (mut before, after) = window_cut(&window, &[]);
+    before.edge_samples.push(AsmHistoricalEdgeSample::compact(
+        before.edge_vertices[0].edge,
+        Point3::new(0.0, -19.0, 0.0),
+        None,
+    ));
+    assert!(cut_between(&window, (before, after), &ProfileGeometryWork::new()).is_none());
 }
 
 #[test]
