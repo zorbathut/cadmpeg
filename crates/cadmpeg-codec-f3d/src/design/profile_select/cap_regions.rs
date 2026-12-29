@@ -1054,6 +1054,17 @@ type ChangedPlanes = (Vec<PlaneSides>, Vec<(f64, bool)>);
 
 fn changed_planes_with_gaps(
     sketch: &crate::design::sketches::Sketch,
+    topologies: (&AsmHistoricalTopology, &AsmHistoricalTopology),
+    faces: &cadmpeg_f3d_native::history_records::AsmHistoricalEntityDelta,
+    tolerance: f64,
+) -> Option<ChangedPlanes> {
+    changed_planes_read_by(face_cap, sketch, topologies, faces, tolerance)
+}
+
+/// The changed planes, with the cap that `read_cap` reads of each changed face.
+fn changed_planes_read_by(
+    read_cap: impl Fn(&PlaneFrame, &HistoricalTopologyIndex<'_>, i64, f64) -> Option<Cap>,
+    sketch: &crate::design::sketches::Sketch,
     (before, after): (&AsmHistoricalTopology, &AsmHistoricalTopology),
     faces: &cadmpeg_f3d_native::history_records::AsmHistoricalEntityDelta,
     tolerance: f64,
@@ -1074,7 +1085,7 @@ fn changed_planes_with_gaps(
                 ParallelPlane::Unreadable => return None,
             };
             let offset = frame.height(point);
-            let Some(cap) = face_cap(&frame, &index, *face, tolerance) else {
+            let Some(cap) = read_cap(&frame, &index, *face, tolerance) else {
                 incomplete.push((offset, is_before));
                 continue;
             };
@@ -1105,6 +1116,56 @@ fn changed_planes_with_gaps(
             .any(|&(offset, _)| (plane.offset - offset).abs() <= tolerance)
     });
     Some((planes, incomplete))
+}
+
+/// The planes that a step changes, where proven caps show the change.
+struct StepPlanes {
+    proven: Vec<PlaneSides>,
+    /// Every changed plane, when some caps are read only from edge samples.
+    sampled: Option<Vec<PlaneSides>>,
+}
+
+impl StepPlanes {
+    /// `None` when no plane has proven caps alone, or a changed face has no cap
+    /// in either reading.
+    fn of(
+        step: &Step<'_>,
+        before: &AsmHistoricalTopology,
+        sketch: &crate::design::sketches::Sketch,
+        tolerance: f64,
+    ) -> Option<Self> {
+        let (proven, gaps) = step.changed_planes_with_gaps(before, sketch, tolerance)?;
+        if proven.is_empty() {
+            return None;
+        }
+        if gaps.is_empty() {
+            return Some(Self {
+                proven,
+                sampled: None,
+            });
+        }
+        let (sampled, gaps) = changed_planes_read_by(
+            face_cap_reading,
+            sketch,
+            (before, &step.after),
+            &step.transition.topology.faces,
+            tolerance,
+        )?;
+        gaps.is_empty().then_some(Self {
+            proven,
+            sampled: Some(sampled),
+        })
+    }
+
+    /// The change over `point`. `None` when a sampled cap alone shows a loss.
+    fn change_over(&self, point: Point2) -> Option<MaterialChange> {
+        let proven = MaterialChange::over(&self.proven, point);
+        let Some(sampled) = &self.sampled else {
+            return Some(proven);
+        };
+        let change = MaterialChange::over(sampled, point);
+        (change.lost == proven.lost).then_some(change)
+    }
 }
 
 /// Which regions a cut may add to the stored profile.
@@ -1167,12 +1228,9 @@ pub(super) fn removed_regions(
     let Some(before) = step.before() else {
         return Ok(None);
     };
-    let Some((planes, gaps)) = step.changed_planes_with_gaps(&before, sketch, tolerance) else {
+    let Some(planes) = StepPlanes::of(&step, &before, sketch, tolerance) else {
         return Ok(None);
     };
-    if planes.is_empty() || !gaps.is_empty() {
-        return Ok(None);
-    }
     let Some(regions) = atomic_sketch_regions(sketch, entities, tolerance, work, ctx)? else {
         return Ok(None);
     };
@@ -1194,7 +1252,9 @@ pub(super) fn removed_regions(
             unread.push(index);
             continue;
         };
-        let MaterialChange { lost, kept, gained } = MaterialChange::over(&planes, point);
+        let Some(MaterialChange { lost, kept, gained }) = planes.change_over(point) else {
+            return Ok(None);
+        };
         if gained || (lost == kept && (lost || !beyond_profile)) {
             return Ok(None);
         }
@@ -1220,6 +1280,9 @@ pub(super) fn removed_regions(
     }
     let selection = chosen_regions(&sampled, &selected, tolerance, work);
     if selection.is_some() {
+        if planes.sampled.is_some() {
+            work.note(ProfileNotes::CAP_CARRIER);
+        }
         if beyond_profile {
             work.note(ProfileNotes::CUT_REGIONS_BEYOND_PROFILE);
         } else {
