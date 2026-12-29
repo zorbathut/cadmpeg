@@ -830,6 +830,7 @@ pub(crate) enum F3dLossCode {
     FeatureCombineComponentDestinationAssumed,
     FeatureCombineNamedTailPrologueAssumed,
     FeatureCombineToolExternalBodyUnbound,
+    FeatureCombineToolEntityUnbound,
     FeatureCombinePrologueAssumed,
     FeatureCombineOperationEntriesAssumed,
     FeatureCombineKeptToolsJoinAssumed,
@@ -2019,6 +2020,7 @@ impl F3dLossCode {
             Self::FeatureCombineToolExternalBodyUnbound => {
                 "feature.combine-tool-external-body-unbound"
             }
+            Self::FeatureCombineToolEntityUnbound => "feature.combine-tool-entity-unbound",
             Self::FeatureCombinePrologueAssumed => "feature.combine-prologue-assumed",
             Self::FeatureCombineOperationEntriesAssumed => {
                 "feature.combine-operation-entries-assumed"
@@ -3027,6 +3029,7 @@ impl F3dLossCode {
             | Self::FeatureCombineComponentDestinationAssumed
             | Self::FeatureCombineNamedTailPrologueAssumed
             | Self::FeatureCombineToolExternalBodyUnbound
+            | Self::FeatureCombineToolEntityUnbound
             | Self::FeatureCombinePrologueAssumed
             | Self::FeatureCombineOperationEntriesAssumed
             | Self::FeatureCombineKeptToolsJoinAssumed
@@ -3818,6 +3821,7 @@ impl F3dLossCode {
             | Self::FeatureCombineComponentDestinationAssumed
             | Self::FeatureCombineNamedTailPrologueAssumed
             | Self::FeatureCombineToolExternalBodyUnbound
+            | Self::FeatureCombineToolEntityUnbound
             | Self::FeatureCombinePrologueAssumed
             | Self::FeatureCombineOperationEntriesAssumed
             | Self::FeatureCombineKeptToolsJoinAssumed
@@ -4870,6 +4874,7 @@ mod tests {
                 "feature.combine-component-destination-assumed",
                 "feature.combine-named-tail-prologue-assumed",
                 "feature.combine-tool-external-body-unbound",
+                "feature.combine-tool-entity-unbound",
                 "feature.combine-prologue-assumed",
                 "feature.combine-operation-entries-assumed",
                 "feature.combine-kept-tools-join-assumed",
