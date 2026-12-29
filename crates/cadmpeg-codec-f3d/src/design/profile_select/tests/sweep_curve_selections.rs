@@ -205,29 +205,28 @@ fn a_sweep_whose_curve_selection_closes_no_ring_has_a_loss() {
     );
 }
 
-/// The ring of a half disc names both of two coincident lines, so its flags
-/// close it only with an assumption.
+/// The fifth curve was moved away after the pick.
 #[test]
-fn a_sweep_that_reads_a_coincident_edge_has_a_loss() {
-    let circle = SketchGeometry::circle(
-        cadmpeg_ir::math::Point2::new(0.0, 0.0),
-        cadmpeg_ir::scalar::Length::new(5.0).unwrap(),
-    )
-    .unwrap();
+fn a_sweep_with_a_changed_curve_is_read_with_its_loss() {
     let shapes = vec![
-        circle,
-        line((0.0, -6.0), (0.0, 6.0)),
-        line((0.0, -6.0), (0.0, 6.0)),
+        line((0.0, 0.0), (2.0, 0.0)),
+        line((2.0, 0.0), (2.0, 1.0)),
+        line((2.0, 1.0), (0.0, 1.0)),
+        line((0.0, 1.0), (0.0, 0.0)),
+        line((0.0, -3.0), (2.0, -3.0)),
     ];
+    let mut entries = whole(&[1, 2, 3, 4]);
+    entries.push((5, [0, 2, 3]));
     let picked = DesignProfileRegionGroup {
-        region: exterior(&whole(&[1, 2, 3])),
+        region: exterior(&entries),
         further: Vec::new(),
     };
-    let (regions, codes) = sections(shapes, picked);
-    assert!(
-        matches!(regions.as_slice(), [curves] if curves.contains(&1) && curves.len() > 1),
-        "{regions:?}"
+    let changed = F3dLossCode::FeatureProfileChangedCurveAssumed.kind();
+    assert_eq!(
+        sections(shapes, picked),
+        (
+            vec![BTreeSet::from([1, 2, 3, 4])],
+            vec![changed.to_string()]
+        )
     );
-    let assumed = F3dLossCode::FeatureProfileCoincidentDirectionAssumed.kind();
-    assert_eq!(codes, [assumed.to_string()]);
 }
