@@ -37,7 +37,9 @@ use cadmpeg_f3d_native::records::feature::extrude::limit_face::DesignExtrudeLimi
 use cadmpeg_f3d_native::records::feature::scope::DesignParameterScope;
 use cadmpeg_f3d_native::records::recipes::DesignComponentNamingSpace;
 use cadmpeg_f3d_native::records::topology::construction::DesignConstructionOperandGroup;
-use cadmpeg_f3d_native::records::topology::extrude_selection::DesignExtrudeFaceRole;
+use cadmpeg_f3d_native::records::topology::extrude_selection::{
+    DesignExtrudeFaceRole, DesignOperandRole,
+};
 use cadmpeg_f3d_native::records::topology::face::DesignFaceOperand;
 
 pub(crate) mod profile;
@@ -201,9 +203,11 @@ pub(crate) fn state(scopes: &mut [DesignParameterScope], faces: LimitFaces) {
 
 /// The places of `inputs`, where the end of a one-sided Extrude is confirmed
 /// whose recipe names a face of the history of the Extrude, and also names a
-/// face of the other component with which a stored end cap agrees. The operand
-/// of such an end keeps no face until [`bind`] gives back the copy of the
-/// target that the history of the Extrude can hold.
+/// face of the other component with which a stored end cap agrees. An end whose
+/// face in the history of the Extrude lies behind the start, where no end cap
+/// agrees with that face, is in the other component too. The operand of such an
+/// end keeps no face until [`bind`] gives back the copy of the target that the
+/// history of the Extrude can hold.
 pub(crate) fn confirm(
     extrusions: &[Extrusion<'_>],
     operands: &mut [DesignFaceOperand],
@@ -220,6 +224,7 @@ pub(crate) fn confirm(
         let TravelSides::One(TravelEnd::Faces { .. }) = &extrusion.travel.sides else {
             continue;
         };
+        let profile_face = inputs.profile_face(extrusion, operands);
         for (group, limit) in inputs.ends(extrusion) {
             let Some(places) = confirmed.get_mut(&group.id) else {
                 continue;
@@ -236,11 +241,16 @@ pub(crate) fn confirm(
             let mut charged = Vec::new();
             let read = (group, &*places, limit);
             let face = inputs.entered_face(extrusion, read, operand, &ordinals, &mut charged)?;
-            if face.is_some_and(|(_, agrees)| agrees) {
-                places.confirmed = Some(ConfirmedEnd {
-                    own_copy: selected_slot(operand)
-                        .filter(|slot| inputs.ends_at_own(extrusion, *slot, limit)),
-                });
+            let own = selected_slot(operand);
+            let own_copy = own.filter(|slot| inputs.ends_at_own(extrusion, *slot, limit));
+            let own_is_behind = || {
+                own_copy.is_none()
+                    && own.is_some_and(|slot| {
+                        inputs.lies_behind(extrusion, profile_face, slot, limit)
+                    })
+            };
+            if face.is_some_and(|(_, agrees)| agrees) || own_is_behind() {
+                places.confirmed = Some(ConfirmedEnd { own_copy });
                 clear(operand);
             } else {
                 losses.append(&mut charged);
@@ -283,6 +293,62 @@ impl Inputs<'_> {
             let before = history.topology(&history.states()[state.previous])?;
             let target = end_plane(&before, slot, offset?)?;
             Some(self.ends_at(&self.caps(extrusion), target, offset?))
+        };
+        read().unwrap_or_default()
+    }
+
+    /// The one face that is the profile of `extrusion`.
+    fn profile_face(
+        &self,
+        extrusion: &Extrusion<'_>,
+        operands: &[DesignFaceOperand],
+    ) -> Option<i64> {
+        let scope = extrusion.scope;
+        let group = sole(self.groups.iter().filter(|group| {
+            group.scope_record_index == scope.record_index
+                && native_stream(&group.id) == native_stream(&scope.id)
+                && group.role() == DesignOperandRole::PROFILE
+        }))?;
+        let members = operands
+            .iter()
+            .filter(|operand| selects_for(operand, group));
+        selected_slot(sole(members)?)
+    }
+
+    /// Whether the end at the face `slot` of the state before `extrusion` lies
+    /// behind its start in the stored direction. The start is the plane of the
+    /// Sketch, or that of `profile_face` where the profile is no Sketch.
+    fn lies_behind(
+        &self,
+        extrusion: &Extrusion<'_>,
+        profile_face: Option<i64>,
+        slot: i64,
+        limit: FaceLimit,
+    ) -> bool {
+        let read = || {
+            let FaceLimit::End(offset) = limit else {
+                return None;
+            };
+            let offset = offset?;
+            let state =
+                extrude_selection_state(extrusion.scope, self.scope_histories, self.histories)?;
+            let history = &self.histories[state.history];
+            let before = history.topology(&history.states()[state.previous])?;
+            let (origin, normal) = match profile_frame(&extrusion.profile, self.sketches) {
+                Some(frame) => (frame.origin.get(), frame.normal.get()),
+                None => outward_plane(&before, profile_face?)?,
+            };
+            let start = origin.translated(normal, extrusion.travel.start_height()?);
+            let (point, outward) = end_plane(&before, slot, offset)?;
+            let height = point
+                .translated(outward, offset)
+                .vector_from(start)
+                .dot(normal);
+            let along = extrusion.travel.sign()? * height;
+            Some(
+                super::aligned(outward, normal, self.angular_tolerance)
+                    && along < -self.linear_tolerance,
+            )
         };
         read().unwrap_or_default()
     }
