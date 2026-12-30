@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{bind, withdraw, Inputs, LimitFaces, Withdrawn};
+use super::{bind, confirm, withdraw, Inputs, LimitFaces, Withdrawn};
 use crate::design::decode::operands::limit_places::{LimitPlace, LimitPlaces};
 use crate::design::extrude_travel::{ExtrudeTravel, TravelEnd, TravelSides, TravelStart};
 use crate::design::profiles::{PlanarProfileRef, ProfileRef};
@@ -243,6 +243,31 @@ fn run_travel(
     ((travel, usage), order): ((ExtrudeTravel, DesignExtrudeFaceRole), [u32; 2]),
     withdrawn: &Withdrawn,
 ) -> LimitFaces {
+    let profile = ProfileRef::Planar(PlanarProfileRef::Sketch(fixture().1.id));
+    run_operands(
+        (own, profile),
+        sources,
+        histories,
+        std::slice::from_mut(operand),
+        ((travel, usage), order),
+        withdrawn,
+    )
+}
+
+/// The record of the profile group of the Extrude, whose member is the next
+/// record.
+const PROFILE_RECORD: u32 = 200;
+
+/// [`run_travel`], where the Extrude has the profile `profile` and its groups
+/// select `operands`.
+fn run_operands(
+    (own, profile): (&str, ProfileRef),
+    sources: &[(DesignParameterScope, Option<&str>)],
+    histories: &[AsmHistory],
+    operands: &mut [DesignFaceOperand],
+    ((travel, usage), order): ((ExtrudeTravel, DesignExtrudeFaceRole), [u32; 2]),
+    withdrawn: &Withdrawn,
+) -> LimitFaces {
     let sketch = fixture().1;
     let extrude = (source_scope(EXTRUDE_RECORD, 2), Some("b"));
     let bound = || std::iter::once(&extrude).chain(sources);
@@ -257,36 +282,44 @@ fn run_travel(
         encoding: DesignExtrudeFaceEncoding::Faces,
         usage,
     };
-    let extrusion = extrusion(
-        &scopes[0],
-        ProfileRef::Planar(PlanarProfileRef::Sketch(sketch.id.clone())),
-        travel,
-    );
-    bind(
-        std::slice::from_ref(&extrusion),
-        std::slice::from_mut(operand),
-        &Inputs {
-            sketches: &[sketch],
-            groups: &[group],
-            places: &HashMap::from([(
-                GROUP.to_owned(),
-                LimitPlaces {
-                    own: place(own, 1.0),
-                    target: place(TARGET, 1.7),
-                },
-            )]),
-            withdrawn,
-            naming_spaces: &[naming_space(20, TARGET, "a"), naming_space(30, OWN, "b")],
-            scopes: &scopes,
-            timelines: &[authored_timeline(STREAM, &order.map(u64::from))],
-            histories,
-            scope_histories: &scope_histories,
-            linear_tolerance: 1.0e-8,
-            angular_tolerance: 1.0e-9,
+    let profile_id = format!("{STREAM}:design-construction-operand-group#{PROFILE_RECORD}");
+    let mut profile_group: DesignConstructionOperandGroup = json::from_value(operand_group_wire(
+        &profile_id,
+        EXTRUDE_RECORD,
+        &[PROFILE_RECORD + 1],
+    ))
+    .unwrap();
+    profile_group.record_index = PROFILE_RECORD;
+    profile_group.operand_role = DesignConstructionOperandRole::ExtrudeProfile;
+    let extrusion = extrusion(&scopes[0], profile, travel);
+    let extrusions = std::slice::from_ref(&extrusion);
+    let places = HashMap::from([(
+        GROUP.to_owned(),
+        LimitPlaces {
+            own: place(own, 1.0),
+            target: place(TARGET, 1.7),
+            confirmed: None,
         },
-        &mut Vec::new(),
-    )
-    .unwrap()
+    )]);
+    let inputs = Inputs {
+        sketches: &[sketch],
+        groups: &[group, profile_group],
+        places: &places,
+        withdrawn,
+        naming_spaces: &[naming_space(20, TARGET, "a"), naming_space(30, OWN, "b")],
+        scopes: &scopes,
+        timelines: &[authored_timeline(STREAM, &order.map(u64::from))],
+        histories,
+        scope_histories: &scope_histories,
+        linear_tolerance: 1.0e-8,
+        angular_tolerance: 1.0e-9,
+    };
+    let places = confirm(extrusions, operands, &inputs, &mut Vec::new()).unwrap();
+    let inputs = Inputs {
+        places: &places,
+        ..inputs
+    };
+    bind(extrusions, operands, &inputs, &mut Vec::new()).unwrap()
 }
 
 pub(super) const AUTHORED: [u32; 2] = [SOURCE_RECORD, EXTRUDE_RECORD];
@@ -329,7 +362,7 @@ fn a_cap_in_the_plane_of_the_named_face_at_its_stored_placement_confirms_it() {
     let mut own_history = operand();
     own_history.recipe_references[0].candidate_faces =
         vec![cadmpeg_f3d_native::ids::brep_face_id(500)];
-    assert!(run(&mut own_history, (7.0, 0.0), AUTHORED).is_empty());
+    assert!(run(&mut own_history, (6.5, 0.0), AUTHORED).is_empty());
     assert!(own_history.resolved_active_face.is_some());
 }
 
@@ -410,6 +443,7 @@ fn a_face_of_the_own_history_that_no_reference_names_is_withdrawn() {
             LimitPlaces {
                 own: place(OWN, 1.0),
                 target: place(TARGET, 1.7),
+                confirmed: None,
             },
         )]);
         let withdrawn = withdraw(std::slice::from_mut(&mut operand), &[group], &places);
@@ -499,6 +533,153 @@ fn equal_faces_of_another_component_end_the_extrude_where_they_share_a_plane() {
     }
 }
 
+#[test]
+fn equal_faces_of_another_component_replace_a_named_copy_where_a_cap_agrees() {
+    for (cap, face, own_slots) in [(7.0, Some(100), &[][..]), (6.5, None, &[500])] {
+        let mut operand = operand();
+        for reference in &mut operand.recipe_references[1..] {
+            reference.token = "gone".into();
+        }
+        operand.recipe_references[0].candidate_faces =
+            vec![cadmpeg_f3d_native::ids::brep_face_id(500)];
+        operand.resolved_face_slots = vec![500];
+        let histories = [other_component_with(Some(0.0)), own_component(cap)];
+        let faces = run_in(&histories, &mut operand, 0.0, AUTHORED);
+        let read = faces.iter().map(|(_, face)| face.face.slot);
+        assert_eq!(read.collect::<Vec<_>>(), Vec::from_iter(face), "{cap}");
+        assert_eq!(operand.resolved_face_slots, own_slots, "{cap}");
+    }
+}
+
+#[test]
+fn a_confirmed_end_keeps_a_copy_only_where_the_cap_agrees_with_it() {
+    for (height, own_slots) in [(7.0, &[600][..]), (3.0, &[])] {
+        let mut before = AsmHistoricalTopology::default();
+        add_plane(&mut before, 600, height);
+        let mut after = before.clone();
+        add_plane(&mut after, 501, 7.0);
+        let own = history("b", vec![state(2, after), state(1, before)]);
+        let mut operand = operand();
+        operand.recipe_references[0].candidate_faces =
+            vec![cadmpeg_f3d_native::ids::brep_face_id(600)];
+        operand.resolved_face_slots = vec![600];
+        let faces = run_in(&[other_component(), own], &mut operand, 0.0, AUTHORED);
+        let [(_, face)] = faces.as_slice() else {
+            panic!("one limit face: {faces:?}");
+        };
+        assert_eq!((face.brep_source.as_str(), face.face.slot), ("a.smbh", 100));
+        assert_eq!(operand.resolved_face_slots, own_slots, "{height}");
+    }
+}
+
+/// The history of an Extrude that starts from the face 700 of its body and that
+/// leaves no cap. The face 600 lies at `height`, and both faces look up.
+fn capless_component(height: f64) -> AsmHistory {
+    let mut before = AsmHistoricalTopology::default();
+    let mut samples = Vec::new();
+    for (face, z) in [(600, height), (700, 4.0)] {
+        add_plane(&mut before, face, z);
+        let plane = PlaneSurface::try_new(
+            Point3::new(0.0, 0.0, z),
+            Vector3::new(0.0, 0.0, 1.0),
+            Vector3::new(1.0, 0.0, 0.0),
+        )
+        .unwrap();
+        samples.push(AsmHistoricalFaceSample {
+            face,
+            surface: HistoricalFaceSurface::Plane(plane),
+            reversed: false,
+        });
+    }
+    before.face_samples = samples.into();
+    history("b", vec![state(2, before.clone()), state(1, before)])
+}
+
+#[test]
+fn a_named_face_behind_the_start_gives_way_to_the_face_of_the_other_component() {
+    let from_sketch = || ProfileRef::Planar(PlanarProfileRef::Sketch(fixture().1.id));
+    let from_face = || ProfileRef::Planar(PlanarProfileRef::Native("faces".into()));
+    for (profile, height, reversed, other) in [
+        (from_sketch(), -3.0, Some(false), true),
+        (from_sketch(), 3.0, Some(false), false),
+        (from_sketch(), 3.0, Some(true), true),
+        (from_sketch(), 0.0, Some(true), false),
+        (from_sketch(), -3.0, None, false),
+        (from_face(), 3.0, Some(false), true),
+        (from_face(), 5.0, Some(false), false),
+        (from_face(), 5.0, Some(true), true),
+    ] {
+        let case = format!("{profile:?} {height} {reversed:?}");
+        let mut end = operand();
+        end.recipe_references[0].candidate_faces = vec![cadmpeg_f3d_native::ids::brep_face_id(600)];
+        end.resolved_active_face = None;
+        end.resolved_face_slots = vec![600];
+        let mut start = bounded_face_member(PROFILE_RECORD, PROFILE_RECORD + 1, 0);
+        start.resolved_face_slots = vec![700];
+        let mut operands = [end, start];
+        let sides = TravelSides::One(TravelEnd::Faces {
+            group: GROUP.into(),
+            offset: Some(0.0),
+        });
+        let travel = ExtrudeTravel {
+            reversed,
+            ..travel(DesignExtrudeOperation::Cut, sides)
+        };
+        let source = (source_scope(SOURCE_RECORD, 3), Some("a"));
+        let faces = run_operands(
+            (OWN, profile),
+            std::slice::from_ref(&source),
+            &[other_component(), capless_component(height)],
+            &mut operands,
+            ((travel, DesignExtrudeFaceRole::Termination), AUTHORED),
+            &Withdrawn::new(),
+        );
+        let read = faces
+            .iter()
+            .map(|(_, face)| (face.brep_source.as_str(), face.face.slot))
+            .collect::<Vec<_>>();
+        let own: &[i64] = if other { &[] } else { &[600] };
+        assert_eq!(
+            read,
+            Vec::from_iter(other.then_some(("a.smbh", 100))),
+            "{case}"
+        );
+        assert_eq!(operands[0].resolved_face_slots, own, "{case}");
+    }
+}
+
+#[test]
+fn a_two_sided_extrude_keeps_the_face_that_its_own_history_names() {
+    let mut operand = operand();
+    operand.recipe_references[0].candidate_faces = vec![cadmpeg_f3d_native::ids::brep_face_id(500)];
+    operand.resolved_active_face = None;
+    operand.resolved_face_slots = vec![500];
+    let end = TravelEnd::Faces {
+        group: GROUP.into(),
+        offset: Some(0.0),
+    };
+    let other = TravelEnd::Distance {
+        length: 7.0,
+        drafted: false,
+    };
+    let travel = travel(
+        DesignExtrudeOperation::NewBody,
+        TravelSides::Two(end, other),
+    );
+    let limit = (travel, DesignExtrudeFaceRole::Termination);
+    let source = (source_scope(SOURCE_RECORD, 3), Some("a"));
+    let faces = run_travel(
+        OWN,
+        std::slice::from_ref(&source),
+        &[other_component(), own_component(7.0)],
+        &mut operand,
+        (limit, AUTHORED),
+        &Withdrawn::new(),
+    );
+    assert!(faces.is_empty());
+    assert_eq!(operand.resolved_face_slots, [500]);
+}
+
 /// Bind an Extrude that starts `offset` from the face in [`other_component`],
 /// which lies at z = 7 in the component of the Extrude and looks down where
 /// `down`, and runs 5 mm.
@@ -576,21 +757,25 @@ fn a_face_in_another_occurrence_is_read_in_the_state_before_the_extrude() {
         }
     }
 
-    for (own, own_slots, count) in [(TARGET, &[][..], 1), (OWN, &[500], 0)] {
+    for (own, cap, own_slots, count) in [
+        (TARGET, 7.0, &[][..], 1),
+        (OWN, 6.5, &[500], 0),
+        (OWN, 7.0, &[], 1),
+    ] {
         let mut operand = operand();
         operand.recipe_references[0].candidate_faces =
             vec![cadmpeg_f3d_native::ids::brep_face_id(500)];
         operand.resolved_face_slots = vec![500];
         let faces = run_from(
             own,
-            &[other_component(), own_component(7.0)],
+            &[other_component(), own_component(cap)],
             &mut operand,
             0.0,
             AUTHORED,
         );
-        assert_eq!(faces.len(), count, "{own}");
+        assert_eq!(faces.len(), count, "{own} {cap}");
         assert!(faces.iter().all(|(_, face)| !face.by_own_name));
-        assert_eq!(operand.resolved_face_slots, own_slots, "{own}");
+        assert_eq!(operand.resolved_face_slots, own_slots, "{own} {cap}");
     }
 
     let mut missing_state = operand();
@@ -631,6 +816,7 @@ fn a_group_that_selects_in_another_occurrence_takes_no_target_of_the_own_one() {
             LimitPlaces {
                 own: place(own, 1.0),
                 target: place(TARGET, 1.7),
+                confirmed: None,
             },
         )]);
         let groups = [group];
