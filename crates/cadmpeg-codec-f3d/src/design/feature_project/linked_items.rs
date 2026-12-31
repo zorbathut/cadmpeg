@@ -48,7 +48,6 @@ pub(super) fn operation(
     if item.tail_flags.is_none()
         || item.history_state_id().is_some()
         || item.previous_history_state_id().is_some()
-        || !edits_bodies(&kind)
         || places_linked_scopes_itself(&kind)
     {
         return None;
