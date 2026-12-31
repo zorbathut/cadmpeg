@@ -2360,6 +2360,7 @@ pub(super) fn decode(inputs: DesignInputs<'_>) -> Result<DesignOutputs, CodecErr
         &revolutions,
         &crate::history::swept_selections::Sources {
             scopes: &design.design_parameter_scopes,
+            scope_histories: &scope_histories,
             groups: &design.design_construction_operand_groups,
             faces: &design.design_face_operands,
             bodies: &design.design_body_recipe_operands,
@@ -3673,6 +3674,14 @@ fn extend_related_design_records(
         timelines,
         &mut scope_history_losses,
     );
+    scope_history_losses.extend(crate::history::body_recipe_sources::bind(
+        &mut design.design_body_recipe_operands,
+        &prereqs.construction_recipes,
+        &design.design_parameter_scopes,
+        &prereqs.design_component_naming_spaces,
+        asm_histories,
+        &history_draft,
+    ));
     let owner_sources = owner_sources_res?;
     let lineage_scopes = crate::history::compact_lineage::bind(
         crate::history::compact_lineage::Inputs {
