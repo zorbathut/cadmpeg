@@ -274,3 +274,52 @@ fn a_through_all_side_and_a_distance_take_one_second_distance() {
         assert!(extent_conflicts(parameters, false), "{parameters:?}");
     }
 }
+
+#[test]
+fn a_two_sided_extrude_can_lack_the_target_group_of_its_first_side() {
+    use cadmpeg_f3d_native::records::topology::extrude_selection::{
+        DesignExtrudeFaceEncoding, DesignExtrudeFaceRole,
+    };
+
+    for (first_absent, ends, conflicting) in [
+        (true, 1, false),
+        (false, 1, true),
+        (false, 2, false),
+        (true, 2, true),
+    ] {
+        let mut scope = plain_one_sided_scope(28);
+        let record = scope.record_index;
+        let extrude = scope.extrude_mut().expect("an Extrude scope");
+        extrude.extrude_first_target_absent = first_absent;
+        let Some(DesignExtrudePrologue::ReferenceAware { common, extent, .. }) =
+            extrude.extrude_prologue.as_mut()
+        else {
+            panic!("reference-aware prologue");
+        };
+        common.operation = DesignExtrudeOperation::NewBody;
+        common.start = DesignExtrudeStart::FromFace;
+        common.direction_face_extend_values = [2, 0];
+        common.side_extent_discriminators = [2, 0];
+        *extent = DesignExtrudeExtent::TwoSidedToFaces;
+        let faces = |record_index, usage| {
+            let role = DesignConstructionOperandRole::ExtrudeFaces {
+                encoding: DesignExtrudeFaceEncoding::Faces,
+                usage,
+            };
+            group(record, record_index, &[record_index + 1], role)
+        };
+        let mut groups = vec![faces(95, DesignExtrudeFaceRole::Start)];
+        groups.extend(
+            [97, 99]
+                .into_iter()
+                .take(ends)
+                .map(|record| faces(record, DesignExtrudeFaceRole::Termination)),
+        );
+        let parameters = ["ProfileOffset", "Side1Offset", "Side2Offset"];
+        assert_eq!(
+            conflicts(scope, &parameters, groups),
+            conflicting,
+            "{first_absent} {ends}"
+        );
+    }
+}
