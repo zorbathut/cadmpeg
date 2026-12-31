@@ -18,6 +18,7 @@ mod draft_flags;
 mod early_extrude;
 mod extrude_refusals;
 mod extrude_slots;
+mod face_target_payload;
 mod fillet_set_versions;
 mod fixed_lanes;
 mod flange;
