@@ -162,15 +162,11 @@ pub(crate) struct LimitGroups<'a> {
     /// distance holds only its profile and the bodies that it changes (DR-322),
     /// and no group that does not close can be the start group.
     pub(crate) start_absent: bool,
-<<<<<<< HEAD
     /// The one termination group, where it belongs to the second side and the
     /// first side names no target (DR-360).
     pub(crate) second_alone: Option<&'a DesignConstructionOperandGroup>,
-||||||| 94dcd667065
-=======
     /// The control prefix of the second side.
     pub(crate) second_prefix: u16,
->>>>>>> f13d9dd096879f467bc155824ba41eba224cc101
 }
 
 pub(crate) fn profile_and_bodies_read<'a>(
@@ -299,14 +295,10 @@ impl<'a> LimitGroups<'a> {
             start,
             ends,
             start_absent,
-<<<<<<< HEAD
             second_alone,
-||||||| 94dcd667065
-=======
             second_prefix: scope
                 .extrude_side_controls()
                 .map_or(0, |controls| controls.second_prefix),
->>>>>>> f13d9dd096879f467bc155824ba41eba224cc101
         }
     }
 
