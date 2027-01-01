@@ -1122,5 +1122,5 @@ pub(crate) fn drafted_histories(
 pub(crate) fn settled_histories(
     bindings: impl IntoIterator<Item = (String, String)>,
 ) -> ScopeHistories {
-    drafted_histories(bindings).settle(&[])
+    drafted_histories(bindings).settle(&[]).0
 }
