@@ -66,6 +66,9 @@ pub(super) enum ShownBy {
     /// The material that the step changes, read over every region of the
     /// Sketch.
     Material,
+    /// As `Material`, where the stored rings decide the regions over which the
+    /// step has nothing to change.
+    MaterialAndNames,
 }
 
 #[derive(Default)]
@@ -322,11 +325,11 @@ pub(super) fn of_extrude(
     }
     resolution.profile_work.note_skips_of(&work);
     match stored {
-        Some(stored) if stored.complete => compare(shown, stored, sketch, resolution),
+        Some(stored) if stored.complete => compare((shown, shown_by), stored, sketch, resolution),
         _ if work.skipped() => Ok(Checked::Unread),
         Some(mut stored) => {
             let coincident = stored.take_coincident();
-            let checked = compare(shown, stored, sketch, resolution)?;
+            let checked = compare((shown, shown_by), stored, sketch, resolution)?;
             // A taken region that a shown region covers changes nothing.
             let shown_regions = match shown {
                 PlanarProfileRef::SketchRegions { regions, .. } => regions.as_slice(),
@@ -609,7 +612,7 @@ fn of_open_group(
 }
 
 fn compare(
-    shown: &PlanarProfileRef,
+    (shown, shown_by): (&PlanarProfileRef, ShownBy),
     stored: Stored,
     sketch: &Sketch,
     resolution: ScopedExtrudeProfileResolution<'_>,
@@ -655,7 +658,7 @@ fn compare(
     }
     let named = stored.absent || adds_no_outline(&regions, &stored, sketch, resolution);
     let held = holds_outline(&regions, &stored, sketch, resolution);
-    if !(held || left_by_edits(&regions, &stored, sketch, resolution))
+    if !(held || left_by_edits((&regions, shown_by), &stored, sketch, resolution))
         || !(named || rejoins_rings(&regions, &stored, sketch, resolution))
         || lies_on_other_sides(&regions, &stored, sketch, resolution)?
         || fills_stored_hole(&regions, &stored, sketch, resolution)?
@@ -1127,8 +1130,12 @@ fn adds_no_outline(
 
 /// Whether an edit of the Sketch after the pick can have taken each stored
 /// outline curve that is around none of `regions` off its ring.
+///
+/// Changed material shows the picked regions by themselves. When each exterior
+/// ring that names such a curve names the whole outline of a region too, its
+/// other curves left it, however many they are.
 fn left_by_edits(
-    regions: &[SketchProfileRegion],
+    (regions, shown_by): (&[SketchProfileRegion], ShownBy),
     stored: &Stored,
     sketch: &Sketch,
     resolution: ScopedExtrudeProfileResolution<'_>,
@@ -1167,9 +1174,11 @@ fn left_by_edits(
                 let mut rings = rings.iter().filter(|ring| ring.contains(curve)).peekable();
                 rings.peek().is_some()
                     && rings.all(|ring| {
-                        outlines
-                            .iter()
-                            .any(|outline| closes_without(curve, ring, outline, stored, resolution))
+                        outlines.iter().any(|outline| {
+                            (shown_by != ShownBy::Faces
+                                && outline.iter().all(|other| ring.contains(other)))
+                                || closes_without(curve, ring, outline, stored, resolution)
+                        })
                     })
             };
             !closes
