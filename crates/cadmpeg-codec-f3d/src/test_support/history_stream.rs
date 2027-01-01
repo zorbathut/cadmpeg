@@ -393,6 +393,13 @@ pub(crate) fn emptied_body_smbh() -> Vec<u8> {
     };
     let body = scale.body_base(0);
     let next = scale.body_base(1);
+    let face = next + BODY_HEADER_RECORDS;
+    let mut edge = edge_record(
+        face + FIRST_VERTEX,
+        face + FIRST_VERTEX + 1,
+        ARCHIVED_EDGE_END,
+    );
+    edge.pop();
     let active = i64::try_from(scale.active_records()).unwrap();
     let mut empty = Vec::new();
     t_ident(&mut empty, "body");
@@ -402,10 +409,10 @@ pub(crate) fn emptied_body_smbh() -> Vec<u8> {
         t_ref(&mut empty, -1);
     }
     let insert = |new| EntityChange::Insert { new };
-    let mut filled = vec![EntityChange::Update {
-        old: active,
-        new: body,
-    }];
+    let mut filled = (active..)
+        .zip([face + FIRST_EDGE, body])
+        .map(|(old, new)| EntityChange::Update { old, new })
+        .collect::<Vec<_>>();
     filled.extend((body + 1..next).map(insert));
     let mut smbh = scale.active_smbh();
     HistoryPartition {
@@ -419,7 +426,7 @@ pub(crate) fn emptied_body_smbh() -> Vec<u8> {
                 changes: (1..=body).chain(next..active).map(insert).collect(),
             }],
         ],
-        snapshot: vec![empty],
+        snapshot: vec![edge, empty],
     }
     .append_to(&mut smbh);
     smbh
