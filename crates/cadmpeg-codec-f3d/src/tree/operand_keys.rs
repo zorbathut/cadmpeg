@@ -320,6 +320,19 @@ impl<P: Eq + Hash, C: Copy + Eq> KeyedChildren<P, C> {
         })
     }
 
+    /// The one child with `key` below any parent. A child can stand below
+    /// several parents.
+    pub(crate) fn sole(&self, key: &str) -> Option<C> {
+        let key = key.to_ascii_lowercase();
+        let mut named = self.0.values().filter_map(|children| children.get(&key));
+        let Named::Child(child) = *named.next()? else {
+            return None;
+        };
+        named
+            .all(|named| *named == Named::Child(child))
+            .then_some(child)
+    }
+
     pub(crate) fn has_children(&self, parent: &P) -> bool {
         self.0.contains_key(parent)
     }

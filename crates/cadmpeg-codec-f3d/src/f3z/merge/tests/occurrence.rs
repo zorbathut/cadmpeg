@@ -907,8 +907,16 @@ fn an_archive_joint_whose_path_stops_inside_an_insert_is_kept() {
             kept.unwrap_or(crate::loss::F3dLossCode::AssemblyOperandDescentUnresolved)
                 .kind()
         );
-        assert_eq!(joints.len(), usize::from(kept.is_some()));
-        if merged && kept.is_some() {
+        assert_eq!(joints.len(), 1);
+        if kept.is_none() {
+            let stored = &decoded[0].connectors;
+            assert_eq!(
+                joints[0].connectors[0].operand,
+                Operand::external(None, stored[0].operand.object.clone(), vec![NESTED.into()])
+            );
+            assert_eq!(joints[0].connectors[0].frame, stored[0].frame);
+            assert_eq!(joints[0].connectors[1], stored[1]);
+        } else if merged {
             assert_eq!(joints, decoded);
         }
     }
@@ -957,7 +965,11 @@ fn an_archive_joint_that_names_an_insert_stays_beside_an_unread_path() {
             assert_eq!(joints, decoded);
             crate::loss::F3dLossCode::AssemblyJointSourceBindingAssumed
         } else {
-            assert!(joints.is_empty());
+            assert_eq!(joints[0].connectors[0], decoded[0].connectors[0]);
+            assert_eq!(
+                joints[0].connectors[1].operand,
+                Operand::external(None, "local-key".to_owned(), vec!["unread-key".to_owned()])
+            );
             crate::loss::F3dLossCode::AssemblyOperandDescentUnresolved
         };
         assert_eq!(losses.len(), 1);
@@ -999,14 +1011,14 @@ fn complete_joint_descent_consumes_occurrence_keys_in_each_insertion() {
         };
         let mut joint = make_joint(vec![FIRST.to_ascii_uppercase(), SECOND.to_owned()]);
         let mut losses = Vec::new();
-        assert!(crate::decode::joint_descent::retain_complete_joint(
+        crate::decode::joint_descent::bind_complete_joint(
             &mut joint,
             &children,
             &instances,
             (&std::collections::BTreeSet::new(), false),
             crate::decode::joint_descent::JointRebind::All,
-            &mut losses
-        ));
+            &mut losses,
+        );
         let operand = &joint.connectors[0].operand;
         assert_eq!(
             operand.container,
@@ -1023,15 +1035,17 @@ fn complete_joint_descent_consumes_occurrence_keys_in_each_insertion() {
         assert!(losses.is_empty());
         let mut external = make_joint(Vec::new());
         external.connectors[0].operand = Operand::external(None, FIRST.to_owned(), Vec::new());
+        let stored = external.clone();
         let mut losses = Vec::new();
-        assert!(!crate::decode::joint_descent::retain_complete_joint(
+        crate::decode::joint_descent::bind_complete_joint(
             &mut external,
             &children,
             &instances,
             (&std::collections::BTreeSet::new(), false),
             crate::decode::joint_descent::JointRebind::All,
-            &mut losses
-        ));
+            &mut losses,
+        );
+        assert_eq!(external, stored);
         assert_eq!(
             losses[0].code,
             crate::loss::F3dLossCode::AssemblyOperandDescentUnresolved.kind()
@@ -1048,15 +1062,21 @@ fn complete_joint_descent_consumes_occurrence_keys_in_each_insertion() {
             SECOND.to_owned(),
             Vec::new(),
         );
+        let stored = absent.connectors[1].clone();
         let mut losses = Vec::new();
-        assert!(!crate::decode::joint_descent::retain_complete_joint(
+        crate::decode::joint_descent::bind_complete_joint(
             &mut absent,
             &children,
             &instances,
             (&std::collections::BTreeSet::new(), false),
             crate::decode::joint_descent::JointRebind::All,
-            &mut losses
-        ));
+            &mut losses,
+        );
+        assert_eq!(
+            absent.connectors[0].operand,
+            Operand::external(None, FIRST.to_owned(), Vec::new())
+        );
+        assert_eq!(absent.connectors[1], stored);
         assert_eq!(
             losses[0].code,
             crate::loss::F3dLossCode::AssemblyOperandDescentUnresolved.kind()
@@ -1065,26 +1085,84 @@ fn complete_joint_descent_consumes_occurrence_keys_in_each_insertion() {
             (vec![FIRST.to_owned(), "missing".to_owned()], false),
             (vec![FIRST.to_owned(), SECOND.to_owned()], true),
         ] {
-            let mut invalid = make_joint(keys);
+            let mut invalid = make_joint(keys.clone());
             let mut missing = children.clone();
             if ambiguous {
                 missing.insert(middles[insertion].clone(), SECOND, &leaves[1 - insertion]);
             }
             let mut losses = Vec::new();
-            assert!(!crate::decode::joint_descent::retain_complete_joint(
+            crate::decode::joint_descent::bind_complete_joint(
                 &mut invalid,
                 &missing,
                 &instances,
                 (&std::collections::BTreeSet::new(), false),
                 crate::decode::joint_descent::JointRebind::All,
-                &mut losses
-            ));
+                &mut losses,
+            );
+            assert_eq!(
+                invalid.connectors[0].operand,
+                Operand::external(None, FIRST.to_owned(), keys)
+            );
             assert_eq!(losses.len(), 1);
             assert_eq!(
                 losses[0].code,
                 crate::loss::F3dLossCode::AssemblyOperandDescentUnresolved.kind()
             );
         }
+    }
+}
+
+#[test]
+fn an_archive_joint_names_an_occurrence_that_went_into_another_component_by_its_last_key() {
+    use crate::decode::joint_descent::{bind_complete_joint, JointRebind};
+    use crate::loss::F3dLossCode;
+    use cadmpeg_ir::ids::OccurrenceId;
+    const HOLDER: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const MOVED: &str = "ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    let id = |key: &str| OccurrenceId::mint(format!("f3d:model:occurrence#{key}")).unwrap();
+    let (holder, container, outer) = (id("holder"), id("container"), id("outer"));
+    let (moved, twin) = (id("moved"), id("twin"));
+    let stored = ScopeJoint::try_fixed(
+        "f3d:model:joint#moved",
+        "f3d:scope#moved",
+        [
+            Operand::occurrence(holder.clone(), HOLDER.to_owned(), vec![MOVED.to_owned()]),
+            Operand::root("root".to_owned(), Vec::new()),
+        ],
+    )
+    .unwrap();
+    for two in [false, true] {
+        let mut children = KeyedChildren::new();
+        children.insert(holder.clone(), "container-key", &container);
+        // A member root stands below its insertion and below the outer one.
+        children.insert(container.clone(), MOVED, &moved);
+        children.insert(outer.clone(), MOVED, if two { &twin } else { &moved });
+        let instances = [&holder, &container, &outer, &moved, &twin].into();
+        let mut joint = stored.clone();
+        let mut losses = Vec::new();
+        bind_complete_joint(
+            &mut joint,
+            &children,
+            &instances,
+            (&std::collections::BTreeSet::new(), false),
+            JointRebind::All,
+            &mut losses,
+        );
+        let (operand, code) = if two {
+            (
+                Operand::external(None, HOLDER.to_owned(), vec![MOVED.to_owned()]),
+                F3dLossCode::AssemblyOperandDescentUnresolved,
+            )
+        } else {
+            (
+                Operand::occurrence(moved.clone(), HOLDER.to_owned(), Vec::new()),
+                F3dLossCode::AssemblyJointSourceBindingAssumed,
+            )
+        };
+        assert_eq!(joint.connectors[0].operand, operand);
+        assert_eq!(joint.connectors[0].frame, stored.connectors[0].frame);
+        assert_eq!(joint.connectors[1], stored.connectors[1]);
+        assert_eq!(crate::test_support::loss_codes(&losses), [code.kind()]);
     }
 }
 

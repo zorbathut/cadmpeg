@@ -208,7 +208,13 @@ fn a_joint_stays_where_only_a_yielding_key_selects_its_linked_member() {
             );
             crate::loss::F3dLossCode::AssemblyJointSourceBindingAssumed
         } else {
-            assert!(joints.is_empty());
+            assert!(
+                matches!(&joints[0].connectors[0].operand.container, OperandContainer::Occurrence { occurrence, .. } if *occurrence == member)
+            );
+            assert_eq!(
+                joints[0].connectors[1].operand,
+                Operand::external(None, "local".to_owned(), vec!["unread-key".to_owned()])
+            );
             crate::loss::F3dLossCode::AssemblyOperandDescentUnresolved
         };
         assert_eq!(crate::test_support::loss_codes(&losses), [code.kind()]);

@@ -1636,6 +1636,37 @@ fn a_group_root_member_names_the_owning_definition() {
 }
 
 #[test]
+fn a_connector_on_an_occurrence_out_of_the_product_keeps_its_keys_and_its_frame() {
+    let mut absent = on("absent");
+    absent.subelements = vec!["inner-key".to_owned()];
+    let stored = joint(
+        "half-placed",
+        97,
+        fixed(),
+        [connector(absent, TURNED), connector(on("c"), STORED)],
+    );
+    let mut features = [unresolved("half-placed", &stored)];
+    features[0].component = Some(definition("part-a"));
+    let losses = restate(&mut features, &[stored], &[]);
+    assert_eq!(
+        crate::test_support::loss_codes(&losses),
+        [F3dLossCode::AssemblyOperandDescentUnresolved.kind()]
+    );
+    let [first, second] = &the_joint(&features[0]).connectors;
+    let first = construction(first);
+    let pick = only_pick(first);
+    assert_eq!(pick.target, PickTarget::Native { within: None });
+    assert_eq!(pick.context, None);
+    assert!(pick.native.is_some());
+    assert_eq!(fixed_rows(first), TURNED);
+    assert!(first.resolved.is_none());
+    assert_eq!(
+        only_pick(construction(second)).context,
+        Some(PickContext::Occurrence(path(&["c"])))
+    );
+}
+
+#[test]
 fn places_matches_ir_placements_first_wins_on_duplicate_owner() {
     let shared = occurrence("shared");
     let mut first = ProductDefinition::new(definition("first"), Storage::Embedded);

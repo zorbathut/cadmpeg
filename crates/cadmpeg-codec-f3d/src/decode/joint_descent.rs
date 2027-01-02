@@ -11,7 +11,9 @@ use crate::loss::F3dLossCode;
 use crate::tree::operand_keys::{
     carrier_key, insert_key, reference_key, KeyedChildren, KeyedOccurrences, OperandKeys,
 };
-use cadmpeg_f3d_native::records::feature::scope_joint::{JointForm, OperandContainer, ScopeJoint};
+use cadmpeg_f3d_native::records::feature::scope_joint::{
+    JointForm, Operand, OperandContainer, ScopeJoint,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum JointRebind {
@@ -343,7 +345,6 @@ pub(crate) fn rebind_joints(
         .iter()
         .map(|occurrence| &occurrence.id)
         .collect::<std::collections::BTreeSet<_>>();
-    let mut refused = std::collections::BTreeSet::new();
     let none = std::collections::BTreeSet::new();
     for joint in model.joints.iter_mut() {
         let joint_id = joint.id.clone();
@@ -353,16 +354,14 @@ pub(crate) fn rebind_joints(
             model.inserted
         };
         if complete_scopes.contains(&joint.scope) && !joint.has_native_connector() {
-            if !retain_complete_joint(
+            bind_complete_joint(
                 joint,
                 complete_children,
                 &instances,
                 (inserted, model.yielded.contains(&joint_id)),
                 mode,
                 losses,
-            ) {
-                refused.insert(joint_id.clone());
-            }
+            );
             continue;
         }
         if mode == JointRebind::CompleteScopes {
@@ -395,8 +394,6 @@ pub(crate) fn rebind_joints(
             }
         }
     }
-    model.joints.retain(|joint| !refused.contains(&joint.id));
-    omit_unbound_motion_links(model.joints, &mut refused, losses);
 }
 
 pub(crate) fn omit_unbound_motion_links(
@@ -427,18 +424,20 @@ pub(crate) fn omit_unbound_motion_links(
     }
 }
 
-pub(crate) fn retain_complete_joint(
+/// Binds the operands of a joint whose scope states its complete paths. A joint
+/// whose paths do not descend keeps its frames and its stored keys.
+pub(crate) fn bind_complete_joint(
     joint: &mut ScopeJoint,
     children: &KeyedOccurrences<'_>,
     instances: &std::collections::BTreeSet<&cadmpeg_ir::ids::OccurrenceId>,
     (inserted, member_yields): (&std::collections::BTreeSet<&OccurrenceId>, bool),
     mode: JointRebind,
     losses: &mut Vec<cadmpeg_ir::report::loss::LossNote>,
-) -> bool {
+) {
     let mut descended = joint.clone();
     if descend_occurrence_operands(&mut descended, children, instances, DescentPolicy::Complete) {
         *joint = descended;
-        return true;
+        return;
     }
     let nested_in_insert = stops_inside_insert(joint, inserted);
     if mode == JointRebind::CompleteScopes || nested_in_insert {
@@ -454,7 +453,7 @@ pub(crate) fn retain_complete_joint(
                 joint.id
             )));
             *joint = nested;
-            return true;
+            return;
         }
     }
     if mode == JointRebind::CompleteScopes
@@ -465,12 +464,68 @@ pub(crate) fn retain_complete_joint(
             "joint {}: the timeline feature uses the decoded joint with unresolved source operand identities; their document and occurrence bindings are assumed",
             joint.id
         )));
-        return true;
+        return;
+    }
+    let bound = |operand: &mut Operand| {
+        descend_operand(operand, children, instances, DescentPolicy::Complete)
+    };
+    let mut moved = joint.clone();
+    if moved.connectors.iter_mut().all(|connector| {
+        bound(&mut connector.operand) || take_last_key(&mut connector.operand, children, instances)
+    }) {
+        losses.push(F3dLossCode::AssemblyJointSourceBindingAssumed.note(format!(
+            "joint {}: a stored occurrence path does not lead through the present components; its operand is assumed to be the one occurrence that the last key names",
+            joint.id
+        )));
+        *joint = moved;
+        return;
+    }
+    for connector in &mut joint.connectors {
+        let operand = &mut connector.operand;
+        if !bound(operand) && matches!(operand.container, OperandContainer::Occurrence { .. }) {
+            *operand = Operand::external(
+                None,
+                std::mem::take(&mut operand.object),
+                std::mem::take(&mut operand.subelements),
+            );
+        }
     }
     losses.push(F3dLossCode::AssemblyOperandDescentUnresolved.note(format!(
-        "joint {}: the complete occurrence path has no unique merged insertion instance; the joint stays native", joint.id
+        "joint {}: the complete occurrence path has no unique merged insertion instance; its connector keeps the stored keys", joint.id
     )));
-    false
+}
+
+/// Binds `operand` to the one occurrence that its last key names. An occurrence
+/// keeps its key when it goes into another component.
+fn take_last_key(
+    operand: &mut Operand,
+    children: &KeyedOccurrences<'_>,
+    instances: &std::collections::BTreeSet<&OccurrenceId>,
+) -> bool {
+    let OperandContainer::Occurrence {
+        occurrence,
+        occurrence_path,
+    } = &operand.container
+    else {
+        return false;
+    };
+    if !instances.contains(occurrence) || !occurrence_path.is_empty() {
+        return false;
+    }
+    let Some(named) = operand
+        .subelements
+        .last()
+        .and_then(|key| children.sole(key))
+        .filter(|named| instances.contains(named))
+    else {
+        return false;
+    };
+    operand.container = OperandContainer::Occurrence {
+        occurrence: named.clone(),
+        occurrence_path: Vec::new(),
+    };
+    operand.subelements.clear();
+    true
 }
 
 fn stops_inside_insert(
@@ -530,40 +585,47 @@ fn descend_occurrence_operands(
     instances: &std::collections::BTreeSet<&cadmpeg_ir::ids::OccurrenceId>,
     policy: DescentPolicy,
 ) -> bool {
-    for connector in &mut joint.connectors {
-        let operand = &mut connector.operand;
-        let OperandContainer::Occurrence {
-            occurrence,
-            occurrence_path,
-        } = &operand.container
-        else {
-            if !matches!(operand.container, OperandContainer::Root)
-                || !operand.subelements.is_empty()
-            {
-                return false;
-            }
-            continue;
-        };
-        if !instances.contains(occurrence) || !occurrence_path.is_empty() {
-            return false;
-        }
-        let descent = children.descend(occurrence, &operand.subelements);
-        let ok = match policy {
-            DescentPolicy::Complete => descent.consumed == operand.subelements.len(),
-            DescentPolicy::ResidualLeaf => {
-                descent.ambiguous.is_none() && !children.has_children(descent.occurrence)
-            }
-        };
-        if !ok {
-            return false;
-        }
-        let (selected, consumed) = (descent.occurrence.clone(), descent.consumed);
-        operand.container = OperandContainer::Occurrence {
-            occurrence: selected,
-            occurrence_path: operand.subelements.split_off(consumed),
-        };
-        operand.subelements.clear();
+    joint
+        .connectors
+        .iter_mut()
+        .all(|connector| descend_operand(&mut connector.operand, children, instances, policy))
+}
+
+/// Descends the keys of `operand`, and leaves it unchanged where `policy`
+/// refuses the descent.
+fn descend_operand(
+    operand: &mut Operand,
+    children: &KeyedOccurrences<'_>,
+    instances: &std::collections::BTreeSet<&cadmpeg_ir::ids::OccurrenceId>,
+    policy: DescentPolicy,
+) -> bool {
+    let OperandContainer::Occurrence {
+        occurrence,
+        occurrence_path,
+    } = &operand.container
+    else {
+        return matches!(operand.container, OperandContainer::Root)
+            && operand.subelements.is_empty();
+    };
+    if !instances.contains(occurrence) || !occurrence_path.is_empty() {
+        return false;
     }
+    let descent = children.descend(occurrence, &operand.subelements);
+    let descends = match policy {
+        DescentPolicy::Complete => descent.consumed == operand.subelements.len(),
+        DescentPolicy::ResidualLeaf => {
+            descent.ambiguous.is_none() && !children.has_children(descent.occurrence)
+        }
+    };
+    if !descends {
+        return false;
+    }
+    let (selected, consumed) = (descent.occurrence.clone(), descent.consumed);
+    operand.container = OperandContainer::Occurrence {
+        occurrence: selected,
+        occurrence_path: operand.subelements.split_off(consumed),
+    };
+    operand.subelements.clear();
     true
 }
 

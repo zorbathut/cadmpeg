@@ -42,7 +42,7 @@ use crate::design::assembly::{
 };
 use crate::loss::named_records::NamedRecords;
 use crate::loss::F3dLossCode;
-use crate::tree::operand_keys::{KeyedChildren, KeyedOccurrences, Named, OperandKeys};
+use crate::tree::operand_keys::{KeyedChildren, Named, OperandKeys};
 use cadmpeg_f3d_native::records::feature::assembly::{
     DesignAssemblyLimitKind, DesignJointFrameSense, DesignQualifiedAssemblyOperand,
 };
@@ -101,7 +101,6 @@ pub(super) struct Places<'a> {
     pub(super) occurrences: &'a [Occurrence],
     pub(super) parents: BTreeMap<OccurrenceId, OccurrenceId>,
     placements: cadmpeg_ir::products::Placements<'a>,
-    by_parent: KeyedOccurrences<'a>,
     by_definition: KeyedChildren<&'a ProductDefinitionId, usize>,
     settled: KeyedChildren<&'a ProductDefinitionId, usize>,
 }
@@ -150,12 +149,15 @@ impl<'a> Places<'a> {
         let (by_definition, settled) = (keys.index(owned()), keys.settled_index(owned()));
         Self {
             occurrences,
-            by_parent: keys.children(occurrences, &parents),
             by_definition,
             settled,
             parents,
             placements,
         }
+    }
+
+    fn holds(&self, occurrence: &OccurrenceId) -> bool {
+        self.occurrences.iter().any(|held| held.id == *occurrence)
     }
 
     pub(super) fn owner(&self, occurrence: &OccurrenceId) -> Option<&'a ProductDefinitionId> {
@@ -402,7 +404,14 @@ impl<'a> Places<'a> {
         })
     }
 
-    fn reach(&self, operand: &Operand) -> Option<(OccurrenceId, Vec<String>)> {
+    /// The path from `owner` to the last occurrence that the keys of `operand`
+    /// select, and the keys after it. The keys descend through the definitions,
+    /// so they select the same occurrence in each placement of a component.
+    fn reach(
+        &self,
+        operand: &Operand,
+        owner: &ProductDefinitionId,
+    ) -> Option<(OccurrencePath, Vec<String>)> {
         let OperandContainer::Occurrence {
             occurrence,
             occurrence_path,
@@ -410,10 +419,44 @@ impl<'a> Places<'a> {
         else {
             return None;
         };
-        let keys = occurrence_path.iter().chain(&operand.subelements);
-        let descent = self.by_parent.descend(occurrence, keys.clone());
-        let rest = keys.skip(descent.consumed).cloned().collect();
-        Some((descent.occurrence.clone(), rest))
+        let keys = occurrence_path
+            .iter()
+            .chain(&operand.subelements)
+            .collect::<Vec<_>>();
+        let start = self
+            .occurrences
+            .iter()
+            .find(|held| held.id == *occurrence)?;
+        let (below, _) = self.below_in(&self.by_definition, start, &keys);
+        let rest = keys.into_iter().skip(below.len()).cloned().collect();
+        Some((self.chain_path(start, &below, owner)?, rest))
+    }
+
+    /// The path from `owner` to the last occurrence of the chain that starts
+    /// at `start` and goes on through `below`.
+    fn chain_path(
+        &self,
+        start: &Occurrence,
+        below: &[&Occurrence],
+        owner: &ProductDefinitionId,
+    ) -> Option<OccurrencePath> {
+        let chain = std::iter::once(start)
+            .chain(below.iter().copied())
+            .collect::<Vec<_>>();
+        let listed = chain
+            .iter()
+            .rposition(|occurrence| self.owner(&occurrence.id) == Some(owner));
+        let mut path = match listed {
+            Some(_) => OccurrencePath(Vec::new()),
+            None => self.path(&start.id, owner)?,
+        };
+        let walked = listed.unwrap_or(1);
+        path.0.extend(
+            chain[walked..]
+                .iter()
+                .map(|occurrence| PathStep::new(StepRef::Occurrence(occurrence.id.clone()))),
+        );
+        Some(path)
     }
 
     pub(super) fn below_in<'k>(
@@ -517,22 +560,7 @@ impl<'a> Places<'a> {
         if ambiguous.is_some() || named.len() != keys.len() {
             return None;
         }
-        let mut chain = vec![start_at];
-        chain.extend(named);
-        let listed = chain
-            .iter()
-            .rposition(|occurrence| self.owner(&occurrence.id) == Some(owner));
-        let mut path = match listed {
-            Some(_) => OccurrencePath(Vec::new()),
-            None => self.path(start, owner)?,
-        };
-        let walked = listed.unwrap_or(1);
-        path.0.extend(
-            chain[walked..]
-                .iter()
-                .map(|occurrence| PathStep::new(StepRef::Occurrence(occurrence.id.clone()))),
-        );
-        Some(path)
+        self.chain_path(start_at, &named, owner)
     }
 }
 
@@ -628,6 +656,7 @@ pub(super) fn project(
     let mut unprojected = NamedRecords::default();
     let mut assumed = NamedRecords::default();
     let mut unframed = NamedRecords::default();
+    let mut unheld = NamedRecords::default();
     let mut rigid_joints = NamedRecords::default();
     let mut rigid_pairs = NamedRecords::default();
     let mut rigid_groups = NamedRecords::default();
@@ -736,6 +765,17 @@ pub(super) fn project(
             omitted.push(feature.id.as_str());
             feature.component = None;
         }
+        if !source.group
+            && joint.connectors.iter().any(|connector| {
+                matches!(
+                    &connector.operand.container,
+                    OperandContainer::Occurrence { occurrence, .. }
+                        if !inputs.places.holds(occurrence)
+                )
+            })
+        {
+            unheld.push(&format!("{} (assembly joint {})", feature.id, joint.id));
+        }
         if matches!(&operation, FeatureOperation::Joint(design) if !design.connectors.iter().all(framed))
         {
             unframed.push(&format!("{} (assembly joint {})", feature.id, joint.id));
@@ -831,6 +871,7 @@ pub(super) fn project(
     losses.extend(F3dLossCode::AssemblyRigidGroupAssumed.note_named_list(&rigid_groups, "Fusion feature(s) of more than two members are stated as rigid groups: the kind code of their joint record is not the code of a rigid group and stays native"));
     losses.extend(F3dLossCode::AssemblyRigidGroupComponentOmitted.note_named_list(&omitted, "Fusion rigid group(s) leave out the component that owns them, because it has no path to each of their members"));
     losses.extend(F3dLossCode::AssemblyRigidGroupOriginUnplaced.note_named_list(&unplaced_origins, "Fusion rigid group(s) connect the origin of a component that no known occurrence places; the origin of the definition that holds the group is assumed"));
+    losses.extend(F3dLossCode::AssemblyOperandDescentUnresolved.note_named_list(&unheld, "Fusion joint feature(s) have a connector whose occurrence is not in the product; the connector keeps its stored keys"));
     losses.extend(F3dLossCode::AssemblyOperandDescentUnresolved.note_named_list(&unresolved_members, "Fusion rigid group(s) have members that resolve to no occurrence, which they keep as native options"));
     losses.extend(F3dLossCode::AssemblyJointAngularLimitsNative.note_named_list(&native_ranges, "Fusion ball joint feature(s) keep the ranges and the rests of their rotations as native options, because the joint record does not state the pitch and yaw directions"));
     losses.extend(F3dLossCode::AssemblyJointLimitsUnread.note_named_list(&unread_ranges, "Fusion joint feature(s) have a range that is not stated, because the lane of its freedom in the joint record is absent, holds a refused flag or value, sets one of its two limit flags, or has a minimum above its maximum, or because the range of the scope fits no freedom"));
@@ -963,9 +1004,9 @@ impl<'a> Site<'_, 'a> {
         connectors
     }
 
-    fn context(&self, occurrence: &OccurrenceId, below: &[String]) -> Option<PickContext> {
-        let mut path = self.inputs.places.path(occurrence, self.owner)?;
-        for key in below {
+    fn context(&self, operand: &Operand) -> Option<PickContext> {
+        let (mut path, below) = self.inputs.places.reach(operand, self.owner)?;
+        for key in &below {
             path.0
                 .push(PathStep::new(StepRef::Native(native_name([key.as_str()])?)));
         }
@@ -1044,13 +1085,14 @@ impl<'a> Site<'_, 'a> {
                         || home == self.home
                         || self.inputs.places.placement(home, self.owner).is_ok()
                 }
-                OperandContainer::Occurrence { .. } => self
-                    .inputs
-                    .places
-                    .reach(operand)
-                    .is_none_or(|(occurrence, _)| {
-                        self.inputs.places.path(&occurrence, self.owner).is_some()
-                    }),
+                OperandContainer::Occurrence { occurrence, .. }
+                    if !group && !self.inputs.places.holds(occurrence) =>
+                {
+                    true
+                }
+                OperandContainer::Occurrence { .. } => {
+                    self.inputs.places.reach(operand, self.owner).is_some()
+                }
                 OperandContainer::Root | OperandContainer::External { .. } => true,
             }
         })
@@ -1218,19 +1260,22 @@ impl<'a> Site<'_, 'a> {
                 }
                 (pick(target, context, native), Vec::new(), true)
             }
-            OperandContainer::Occurrence { .. } => {
-                let (occurrence, below) = self.inputs.places.reach(operand)?;
+            OperandContainer::Occurrence { occurrence, .. }
+                if self.inputs.places.holds(occurrence) =>
+            {
                 (
                     pick(
                         PickTarget::Component,
-                        Some(self.context(&occurrence, &below)?),
+                        Some(self.context(operand)?),
                         Some(native_name([operand.object.as_str()])?),
                     ),
                     vec![PostStep::Fixed(*frame)],
                     true,
                 )
             }
-            OperandContainer::Root | OperandContainer::External { .. } => (
+            OperandContainer::Root
+            | OperandContainer::Occurrence { .. }
+            | OperandContainer::External { .. } => (
                 pick(
                     PickTarget::Native { within: None },
                     None,

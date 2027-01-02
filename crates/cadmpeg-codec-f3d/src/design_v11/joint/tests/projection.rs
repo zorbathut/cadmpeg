@@ -407,6 +407,39 @@ fn a_group_member_in_a_design_placed_twice_keeps_the_placement_its_path_names() 
         .any(|name| name.to_string().contains("unresolved_member")));
 }
 
+#[test]
+fn a_joint_through_a_component_placed_twice_picks_what_its_keys_select() {
+    let (definitions, occurrences) = linked_twice();
+    for host in ["m1", "m2"] {
+        for (component, expected) in [
+            (Some("linked"), [path(&["x"]), path(&["y"])]),
+            (None, [path(&[host, "x"]), path(&[host, "y"])]),
+        ] {
+            let stored = joint(
+                "twice",
+                109,
+                fixed(),
+                [below(host, &["x"]), below(host, &["y"])],
+            );
+            let mut features = [unresolved("twice", &stored)];
+            features[0].component = component.map(definition);
+            let joints = [stored];
+            let inputs = Inputs::new(
+                &joints,
+                HashMap::new(),
+                Places::new(&definitions, &occurrences, &OperandKeys::new(&[], &[], &[])),
+            );
+            let mut losses = Vec::new();
+            project(&mut features, &definition("root"), &inputs, &mut losses);
+            assert!(losses.is_empty(), "{host} {component:?}: {losses:?}");
+            assert_eq!(
+                pick_contexts(&features[0]),
+                expected.map(|path| Some(PickContext::Occurrence(path)))
+            );
+        }
+    }
+}
+
 fn linked_with_component() -> (Vec<ProductDefinition>, Vec<Occurrence>) {
     let (mut definitions, mut occurrences) = linked_twice();
     definitions[1].occurrences.push(occurrence("s"));
