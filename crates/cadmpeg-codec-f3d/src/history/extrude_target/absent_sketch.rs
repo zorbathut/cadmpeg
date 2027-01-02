@@ -53,6 +53,7 @@ mod floors;
 mod growth;
 mod mouths;
 mod moved;
+mod starts;
 
 const EPS_NORMAL: f64 = 1.0e-9;
 const EPS_FULL_TURN: f64 = 1.0e-9;
@@ -76,6 +77,8 @@ pub(crate) struct CapProfile {
     assumed_kind: Option<u32>,
     /// Whether the selection names faces that the design lost.
     from_cache: bool,
+    /// Whether a small turn of the component is taken out of the stored normal.
+    is_turned_back: bool,
 }
 
 enum Source {
@@ -221,9 +224,23 @@ pub(crate) fn read(
                 foreign_asset: selection.is_foreign.then(|| selection.asset_guid.clone()),
                 assumed_kind: selection.assumed_kind(),
                 from_cache: selection.cached_faces.is_some(),
+                is_turned_back: false,
             })
         });
         found.extend(read);
+    }
+    found
+}
+
+/// The profiles of `selections` that [`component_turn::slightly_turned`] gives.
+pub(crate) fn read_turned_back(
+    extrusions: &[Extrusion<'_>],
+    selections: &[SketchlessProfile],
+    inputs: &Inputs<'_>,
+) -> Vec<CapProfile> {
+    let mut found = read(extrusions, selections, inputs);
+    for read in &mut found {
+        read.is_turned_back = true;
     }
     found
 }
@@ -242,6 +259,10 @@ pub(crate) fn state(scopes: &mut [DesignParameterScope], profiles: Vec<CapProfil
 impl CapProfile {
     pub(crate) fn is_of(&self, scope: &DesignParameterScope) -> bool {
         self.scope_id == scope.id
+    }
+
+    pub(crate) fn is_from(&self, selection: &SketchlessProfile) -> bool {
+        self.scope_id == selection.scope_id
     }
 
     /// Whether `loss` says that the profile stays native, because its Sketch
@@ -327,9 +348,14 @@ impl CapProfile {
         } else {
             "the design does not hold the Sketch of its profile"
         };
+        let turned_back = if self.is_turned_back {
+            "; an occurrence turns the component of the feature by a small angle, and its present place is assumed to be the one at the pick, which takes the stored profile normal into the component"
+        } else {
+            ""
+        };
         F3dLossCode::FeatureExtrudeProfileCapAssumed
             .note(format!(
-                "Feature {}: {missing}{asset}; {reading}.",
+                "Feature {}: {missing}{asset}; {reading}{turned_back}.",
                 self.feature
             ))
             .with_entity(self.feature.as_str())
@@ -400,7 +426,9 @@ impl Inputs<'_> {
             return None;
         }
         let start = travel.start_height()?;
-        let length = self.stored_length(extrusion, false)?;
+        let Some(length) = self.stored_length(extrusion, false) else {
+            return self.starts(selection, extrusion, step);
+        };
         let end = start + length;
         let ahead = length.signum();
         let ends = match travel.operation {
@@ -539,7 +567,8 @@ impl Inputs<'_> {
 
     /// The profile that whole end faces show. Each wall at the outer loop and
     /// at a hole runs back along the extrusion. A loop with walls that all run
-    /// on is a cavity that the body had before.
+    /// on is a cavity that the body had before. The profile covers it, or it has
+    /// a hole there where the stored region has a loop for it.
     fn whole_faces(
         &self,
         frame: SketchFrame,
@@ -575,7 +604,19 @@ impl Inputs<'_> {
             }
             regions.push(region);
         }
-        holds_the_stored_loops(&regions, selection, cavities).then_some(Shown {
+        if !holds_the_stored_loops(&regions, selection, cavities) {
+            if !cavities {
+                return None;
+            }
+            regions = faces
+                .iter()
+                .map(|face| self.region_of(frame, index, *face))
+                .collect::<Option<_>>()?;
+            if !holds_the_stored_loops(&regions, selection, true) {
+                return None;
+            }
+        }
+        Some(Shown {
             frame,
             regions,
             met: false,
@@ -595,13 +636,14 @@ impl Inputs<'_> {
         let outer = outer_loop(&loops)?;
         let mut found = Vec::new();
         for (at, ring) in loops.into_iter().enumerate() {
-            let around = ring
+            let beside = ring
                 .iter()
                 .map(|edge| face_beside(index, (face, edge.edge)))
-                .collect::<Option<BTreeSet<_>>>()?;
-            if around.is_disjoint(made) {
+                .collect::<Vec<_>>();
+            if !beside.iter().flatten().any(|other| made.contains(other)) {
                 continue;
             }
+            let around = beside.into_iter().collect::<Option<BTreeSet<_>>>()?;
             if at == outer || !around.is_subset(made) {
                 return None;
             }

@@ -117,6 +117,32 @@ fn the_normal_goes_through_each_occurrence_into_the_component() {
     }
 }
 
+#[test]
+fn a_very_small_turn_gives_the_normal_in_the_component() {
+    // A turn about the x axis by this angle.
+    let lean = 2.0e-7_f64;
+    let (sin, cos) = lean.sin_cos();
+    let leaning = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, cos, -sin, 0.0],
+        [0.0, sin, cos, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let stored = Vector3::new(0.0, -sin, cos);
+    let inside = |normal: Vector3, angular: f64, placed: &[DesignComponentOccurrence]| {
+        let occurrences = placed.iter().collect::<Vec<_>>();
+        slightly_off(normal, 2, &components(), &occurrences, angular)
+    };
+    let one = [occurrence(2, 10, leaning)];
+    let found = inside(stored, 1.0e-10, &one).unwrap();
+    assert!(aligned(found, UP, 1.0e-10));
+    assert_eq!(inside(stored, 1.0e-6, &one), None);
+    assert_eq!(inside(UP, 1.0e-10, &[occurrence(2, 10, SPUN)]), None);
+    assert_eq!(inside(UP, 1.0e-10, &[occurrence(2, 10, TIPPED)]), None);
+    let twice = [occurrence(2, 10, leaning), occurrence(2, 10, SPUN)];
+    assert_eq!(inside(stored, 1.0e-10, &twice), None);
+}
+
 /// What stays of one selection whose component an occurrence tips. The Extrude
 /// can store the untipped place of its component at the pick.
 fn remaining(cached_faces: Option<usize>, has_place: bool) -> Vec<SketchlessProfile> {

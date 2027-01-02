@@ -21,10 +21,11 @@ type Bounds = [Point3; 2];
 
 impl Inputs<'_> {
     /// The profile of a Cut that makes the walls of whole holes and no other
-    /// face. All holes start in one plane across the travel. A profile plane
-    /// before that one gives the same Cut, and the plane itself is taken. A
-    /// stored distance from that plane has to leave the body at the far ends of
-    /// the holes.
+    /// face. The travel enters all holes in one plane. Behind a gap it can enter
+    /// more of the body, where each hole continues one of the first plane. A
+    /// profile plane before the first one gives the same Cut, and the first plane
+    /// itself is taken. A stored distance from that plane has to leave the body
+    /// at the far ends of the holes.
     pub(super) fn mouths(
         &self,
         selection: &SketchlessProfile,
@@ -54,9 +55,7 @@ impl Inputs<'_> {
             .filter(|face| !step.before.faces.contains(face))
             .collect::<BTreeSet<_>>();
         let entered = self.parallel_faces(&step.after, &index, &step.changed, normal, -ahead);
-        let mut plane = None;
-        let mut holes = Vec::new();
-        let mut rings = Vec::new();
+        let mut entries = Vec::new();
         for (face, height) in entered {
             let across = frame(normal, height)?;
             for (around, ring) in self.inner_loops(across, &index, face, &made)? {
@@ -66,15 +65,29 @@ impl Inputs<'_> {
                         return None;
                     }
                 }
-                let (first, _) = *plane.get_or_insert((height, across));
-                if !self.level(first, height) {
-                    return None;
-                }
-                holes.push(around);
-                rings.push(ring.iter().map(|edge| edge.piece).collect::<Vec<_>>());
+                let ring = ring.iter().map(|edge| edge.piece).collect::<Vec<_>>();
+                entries.push((height, around, ring));
             }
         }
-        let (height, frame) = plane?;
+        let height = entries
+            .iter()
+            .map(|(height, ..)| *height)
+            .min_by(|left, right| (left * ahead).total_cmp(&(right * ahead)))?;
+        let frame = frame(normal, height)?;
+        let (first, behind): (Vec<_>, Vec<_>) = entries
+            .into_iter()
+            .partition(|(entered, ..)| self.level(*entered, height));
+        let (mut holes, rings): (Vec<_>, Vec<_>) = first
+            .into_iter()
+            .map(|(_, around, ring)| (around, ring))
+            .unzip();
+        for (_, around, ring) in behind {
+            let ring = [vec![ring]];
+            let at = rings
+                .iter()
+                .position(|first| self.same_outline(&ring, &[vec![first.clone()]]))?;
+            holes[at].extend(around);
+        }
         if let Some(length) = length {
             let end = height * ahead + length.abs();
             if !self.leaves_the_body(step, &index, &holes, direction, end)? {

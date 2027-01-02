@@ -242,6 +242,8 @@ struct Case {
     is_turned: bool,
     /// The stored place of the component at the pick.
     place: Option<[[f64; 4]; 4]>,
+    /// The stored profile normal.
+    normal: Vector3,
 }
 
 impl Case {
@@ -257,6 +259,7 @@ impl Case {
             is_foreign: false,
             is_turned: false,
             place: None,
+            normal: Vector3::new(0.0, 0.0, 1.0),
         }
     }
 
@@ -306,7 +309,7 @@ impl Case {
             asset_guid: ASSET.to_owned(),
             is_foreign: self.is_foreign,
             owner_text: "77".to_owned(),
-            normal: Vector3::new(0.0, 0.0, 1.0),
+            normal: self.normal,
             groups: self.groups.clone(),
             cached_faces: self.cached_faces,
             is_turned: self.is_turned,
@@ -844,7 +847,7 @@ fn the_floor_of_a_cut_gives_the_normal_of_a_turned_component() {
 }
 
 #[test]
-fn a_cavity_of_the_body_is_no_hole_of_the_profile() {
+fn a_cavity_of_the_body_is_a_hole_of_a_profile_with_a_ring_for_it() {
     let mut before = pocketed(1);
     before.retain(|face| face.0 != 50 && face.0 != 14);
     before.push((
@@ -876,7 +879,14 @@ fn a_cavity_of_the_body_is_no_hole_of_the_profile() {
         corners(&read),
         (9.0, vec![vec![rectangle([1.0, 7.0], [1.0, 7.0])]])
     );
-    assert!(one(Case::new(Cut, -3.0, &[4, 4]), &before, &after).is_none());
+
+    let holed = one(Case::new(Cut, -3.0, &[4, 4]), &before, &after).unwrap();
+    let hole = rectangle([2.0, 5.0], [2.0, 5.0]);
+    assert_eq!(
+        corners(&holed),
+        (9.0, vec![vec![rectangle([1.0, 7.0], [1.0, 7.0]), hole]])
+    );
+    assert!(one(Case::new(Cut, -3.0, &[4, 4, 4]), &before, &after).is_none());
 }
 
 /// A block with a square hole through it that is wider above the height `level`.
@@ -1350,4 +1360,177 @@ fn an_arc_is_recorded_counterclockwise() {
         curve(&arc(0.7, 0.7 + TAU)).unwrap().curve,
         PlanarCurve::Circle { .. }
     ));
+}
+
+/// The two ends of an Extrude without a stored distance.
+fn open_ends() -> [TravelEnd; 2] {
+    let target = TravelEnd::Faces {
+        group: "target".to_owned(),
+        offset: None,
+    };
+    [target, TravelEnd::ThroughAll]
+}
+
+/// An operation, whether it runs against the normal, the states before and
+/// after it, and the height and the rectangle of its profile.
+type StartStep<'a> = (
+    DesignExtrudeOperation,
+    bool,
+    &'a [Face],
+    &'a [Face],
+    f64,
+    ([f64; 2], [f64; 2]),
+);
+
+#[test]
+fn an_extrusion_without_a_distance_shows_its_profile_in_its_start_plane() {
+    let body = block(10, [1, 5], [2, 4], [3, 9]);
+    let base = block(10, [0, 9], [0, 9], [0, 5]);
+    let mut joined = base.clone();
+    joined[5] = (
+        30,
+        2,
+        true,
+        vec![flat([0, 9], [0, 9], 5), flat([2, 4], [2, 4], 5)],
+    );
+    joined.extend(walls(40, [2, 4], [2, 4], [5, 8], true));
+    joined.push((50, 2, true, vec![flat([2, 4], [2, 4], 8)]));
+    let whole = block(10, [0, 9], [0, 9], [0, 9]);
+    let pocket = pocketed(5);
+    let steps: [StartStep<'_>; 4] = [
+        (NewBody, false, &[], &body, 3.0, ([1.0, 5.0], [2.0, 4.0])),
+        (NewBody, true, &[], &body, 9.0, ([1.0, 5.0], [2.0, 4.0])),
+        (Join, true, &base, &joined, 8.0, ([2.0, 4.0], [2.0, 4.0])),
+        (Cut, false, &whole, &pocket, 5.0, ([2.0, 5.0], [2.0, 5.0])),
+    ];
+    for end in open_ends() {
+        for (operation, reversed, before, after, plane, (x, y)) in steps {
+            let case = || Case {
+                operation,
+                ..Case::through(end.clone(), reversed, &[4])
+            };
+            let read = one(case(), before, after).unwrap();
+            assert_eq!(corners(&read), (plane, vec![vec![rectangle(x, y)]]));
+            assert!(matches!(read.source, Source::EndFaces { met: false }));
+
+            let offset = Case {
+                start: TravelStart::Offset(2.0),
+                ..case()
+            };
+            let read = one(offset, before, after).unwrap();
+            assert!((read.profile.origin.z - (plane - 2.0)).abs() < 1e-9);
+
+            let two = Case {
+                groups: [rings(&[4]), rings(&[4])].concat(),
+                ..case()
+            };
+            assert!(one(two, before, after).is_none());
+        }
+    }
+}
+
+#[test]
+fn a_cut_without_a_distance_needs_every_change_over_its_start_face() {
+    let whole = block(10, [0, 9], [0, 9], [0, 9]);
+    let beside = block(70, [20, 22], [0, 3], [6, 8]);
+    for end in open_ends() {
+        let before = [whole.clone(), beside.clone()].concat();
+        let case = || Case::through(end.clone(), false, &[4]);
+        let kept = [pocketed(5), beside.clone()].concat();
+        assert!(one(case(), &before, &kept).is_some());
+        assert!(one(case(), &before, &pocketed(5)).is_none());
+    }
+}
+
+#[test]
+fn a_profile_normal_without_the_small_turn_of_the_component_names_its_place() {
+    let body = block(10, [1, 5], [2, 4], [3, 9]);
+    let leaning = Case {
+        normal: Vector3::new(0.0, 1.0e-7, 1.0),
+        ..Case::new(NewBody, 6.0, &[4])
+    };
+    assert!(one(leaning, &[], &body).is_none());
+
+    let case = Case::new(NewBody, 6.0, &[4]);
+    let scope = case.scope();
+    let native = ProfileRef::Planar(PlanarProfileRef::Native("group".to_owned()));
+    let found = read_turned_back(
+        &[extrusion(&scope, native, case.travel())],
+        &[case.selection(&scope)],
+        &Inputs {
+            histories: &[step_history(&[], &body)],
+            scope_histories: &ScopeHistories::default(),
+            linear_tolerance: 1.0e-6,
+            angular_tolerance: 1.0e-9,
+        },
+    );
+    let [read] = found.as_slice() else {
+        panic!("one profile")
+    };
+    assert!(read.is_from(&case.selection(&scope)));
+    assert_eq!(
+        corners(read),
+        (3.0, vec![vec![rectangle([1.0, 5.0], [2.0, 4.0])]])
+    );
+    let message = read.loss().message;
+    assert!(message.contains("by a small angle"), "{message}");
+    let plain = one(case, &[], &body).unwrap().loss().message;
+    assert!(!plain.contains("by a small angle"), "{plain}");
+}
+
+/// A plate over the square from 0 to 9, with a square hole through it.
+fn plate(slot: i64, z: [i32; 2], hole: Option<([i32; 2], [i32; 2])>) -> Vec<Face> {
+    let mut faces = block(slot, [0, 9], [0, 9], z);
+    if let Some((x, y)) = hole {
+        faces[4].3.push(flat(x, y, z[0]));
+        faces[5].3.push(flat(x, y, z[1]));
+        faces.extend(walls(slot + 10, x, y, z, false));
+    }
+    faces
+}
+
+#[test]
+fn a_hole_that_goes_on_behind_a_gap_is_one_region() {
+    let plates = |near, far| [plate(10, [6, 9], near), plate(30, [0, 3], far)].concat();
+    let square = ([2, 5], [2, 5]);
+    let (before, after) = (plates(None, None), plates(Some(square), Some(square)));
+    let [target, through] = open_ends();
+    for (case, plane) in [
+        (Case::new(Cut, -9.0, &[4]), 9.0),
+        (Case::new(Cut, 9.0, &[4]), 0.0),
+        (Case::through(target, true, &[4]), 9.0),
+        (Case::through(through, false, &[4]), 0.0),
+    ] {
+        let read = one(case, &before, &after).unwrap();
+        assert_eq!(
+            corners(&read),
+            (plane, vec![vec![rectangle([2.0, 5.0], [2.0, 5.0])]])
+        );
+        assert!(matches!(read.source, Source::Mouths));
+    }
+    assert!(one(Case::new(Cut, -8.0, &[4]), &before, &after).is_none());
+    let other = plates(Some(square), Some(([2, 5], [2, 6])));
+    assert!(one(Case::new(Cut, -9.0, &[4]), &before, &other).is_none());
+}
+
+#[test]
+fn an_edge_that_a_loop_runs_twice_is_no_wall_of_a_hole() {
+    let slit = |mut faces: Vec<Face>| {
+        faces[5].3[0] = vec![
+            [0, 0, 9],
+            [9, 0, 9],
+            [9, 9, 9],
+            [8, 8, 9],
+            [9, 9, 9],
+            [0, 9, 9],
+        ];
+        faces
+    };
+    let before = slit(block(10, [0, 9], [0, 9], [0, 9]));
+    let after = slit(pierced(&[([2, 5], [2, 5])]));
+    let read = one(Case::new(Cut, -12.0, &[4]), &before, &after).unwrap();
+    assert_eq!(
+        corners(&read),
+        (9.0, vec![vec![rectangle([2.0, 5.0], [2.0, 5.0])]])
+    );
 }

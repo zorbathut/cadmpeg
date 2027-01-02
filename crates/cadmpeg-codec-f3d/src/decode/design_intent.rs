@@ -2456,26 +2456,41 @@ pub(super) fn decode(inputs: DesignInputs<'_>) -> Result<DesignOutputs, CodecErr
         &sketchless,
     )?;
     sketchless.extend(cached);
+    let turn_sources = crate::history::extrude_target::absent_sketch::component_turn::Sources {
+        extrusions: &extrusions,
+        scopes: &design.design_parameter_scopes,
+        types: &prereqs.design_types,
+        naming_spaces: &prereqs.design_component_naming_spaces,
+        occurrences: &prereqs.design_component_occurrences,
+    };
     crate::history::extrude_target::absent_sketch::component_turn::drop_turned(
         scan,
         &mut sketchless,
-        &crate::history::extrude_target::absent_sketch::component_turn::Sources {
-            extrusions: &extrusions,
-            scopes: &design.design_parameter_scopes,
-            types: &prereqs.design_types,
-            naming_spaces: &prereqs.design_component_naming_spaces,
-            occurrences: &prereqs.design_component_occurrences,
-        },
+        &turn_sources,
     )?;
-    let cap_profiles = crate::history::extrude_target::absent_sketch::read(
-        &extrusions,
-        &sketchless,
-        &crate::history::extrude_target::absent_sketch::Inputs {
-            histories: &design.asm_histories,
-            scope_histories: &scope_histories,
-            linear_tolerance: geometry.tolerances.linear.get(),
-            angular_tolerance: geometry.tolerances.angular.get(),
-        },
+    let cap_inputs = crate::history::extrude_target::absent_sketch::Inputs {
+        histories: &design.asm_histories,
+        scope_histories: &scope_histories,
+        linear_tolerance: geometry.tolerances.linear.get(),
+        angular_tolerance: geometry.tolerances.angular.get(),
+    };
+    let mut cap_profiles =
+        crate::history::extrude_target::absent_sketch::read(&extrusions, &sketchless, &cap_inputs);
+    let turned_back =
+        crate::history::extrude_target::absent_sketch::component_turn::slightly_turned(
+            scan,
+            sketchless
+                .iter()
+                .filter(|selection| !cap_profiles.iter().any(|read| read.is_from(selection))),
+            &turn_sources,
+            cap_inputs.angular_tolerance,
+        )?;
+    cap_profiles.extend(
+        crate::history::extrude_target::absent_sketch::read_turned_back(
+            &extrusions,
+            &turned_back,
+            &cap_inputs,
+        ),
     );
     losses.retain(|loss| !cap_profiles.iter().any(|read| read.settles(loss)));
     losses.extend(

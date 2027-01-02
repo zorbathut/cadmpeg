@@ -4,14 +4,15 @@
 //! the selections whose component has no such place. The selections of lost
 //! faces keep their normal. The normal has the frame of the root component, and
 //! the B-rep states have the frame of the component. An Extrude that stores the
-//! place of its component at the pick is compared with that place.
+//! place of its component at the pick is compared with that place. A very small
+//! turn is taken out of the normal where the stored one gives no profile.
 
 use std::collections::BTreeSet;
 
 use cadmpeg_core::CodecError;
 use cadmpeg_ir::math::Vector3;
 
-use super::super::opposed_normal::turned;
+use super::super::{aligned, opposed_normal::turned};
 use super::{SketchlessProfile, EPS_NORMAL};
 use crate::container::ContainerScan;
 use crate::design::decode::components::{decode_local_components, StreamComponents};
@@ -38,13 +39,8 @@ pub(crate) fn drop_turned(
     selections: &mut Vec<SketchlessProfile>,
     sources: &Sources<'_>,
 ) -> Result<(), CodecError> {
-    let is_placed = |selection: &SketchlessProfile| {
-        sources.extrusions.iter().any(|extrusion| {
-            extrusion.scope.id == selection.scope_id && extrusion.profile_places.is_some()
-        })
-    };
     let may_turn = |selection: &SketchlessProfile| {
-        !is_placed(selection)
+        !sources.stores_a_place(selection)
             && sources.occurrences.iter().any(|occurrence| {
                 native_stream(&occurrence.id) == native_stream(&selection.scope_id)
                     && turns(occurrence, selection.normal)
@@ -87,6 +83,81 @@ pub(crate) fn drop_turned(
         }
     });
     Ok(())
+}
+
+/// The ones of `selections` that an occurrence turns by less than the bound of
+/// [`drop_turned`] and by more than the angle `angular`, with the normal in the
+/// component of their Extrude.
+pub(crate) fn slightly_turned<'s>(
+    scan: &ContainerScan<'_>,
+    selections: impl Iterator<Item = &'s SketchlessProfile>,
+    sources: &Sources<'_>,
+    angular: f64,
+) -> Result<Vec<SketchlessProfile>, CodecError> {
+    let open = selections
+        .filter(|selection| {
+            !selection.is_turned
+                && !sources.stores_a_place(selection)
+                && sources.occurrences.iter().any(|occurrence| {
+                    native_stream(&occurrence.id) == native_stream(&selection.scope_id)
+                        && occurrence.transform().is_some_and(|placement| {
+                            let normal = turned(placement.value, selection.normal);
+                            !aligned(normal, selection.normal, angular)
+                        })
+                })
+        })
+        .collect::<Vec<_>>();
+    if open.is_empty() {
+        return Ok(Vec::new());
+    }
+    let owners = scope_components(scan, sources.scopes, sources.types)?;
+    let streams = decode_local_components(scan, sources.naming_spaces)?;
+    let found = open.into_iter().filter_map(|selection| {
+        let stream = native_stream(&selection.scope_id)?;
+        let component = owners.get(&selection.scope_id).copied().flatten()?;
+        let occurrences = sources
+            .occurrences
+            .iter()
+            .filter(|held| native_stream(&held.id) == Some(stream))
+            .collect::<Vec<_>>();
+        let components = streams.get(stream)?;
+        let normal = slightly_off(
+            selection.normal,
+            u64::from(component),
+            components,
+            &occurrences,
+            angular,
+        )?;
+        Some(SketchlessProfile {
+            normal,
+            ..selection.clone()
+        })
+    });
+    Ok(found.collect())
+}
+
+/// The direction `normal` of the root component in the frame of `component`,
+/// where it has nearly the same coordinates there.
+fn slightly_off(
+    normal: Vector3,
+    component: u64,
+    components: &StreamComponents,
+    occurrences: &[&DesignComponentOccurrence],
+    angular: f64,
+) -> Option<Vector3> {
+    let inside = in_component(normal, component, components, occurrences)?;
+    (!aligned(inside, normal, angular) && normal.dot(normal) - inside.dot(normal) <= EPS_NORMAL)
+        .then_some(inside)
+}
+
+impl Sources<'_> {
+    /// Whether the Extrude of `selection` stores the place of its component at
+    /// the pick.
+    fn stores_a_place(&self, selection: &SketchlessProfile) -> bool {
+        self.extrusions.iter().any(|extrusion| {
+            extrusion.scope.id == selection.scope_id && extrusion.profile_places.is_some()
+        })
+    }
 }
 
 fn turns(occurrence: &DesignComponentOccurrence, normal: Vector3) -> bool {

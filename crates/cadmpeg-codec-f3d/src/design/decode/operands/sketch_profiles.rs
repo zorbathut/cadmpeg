@@ -1274,6 +1274,7 @@ fn sketchless_profile_selection(
 
 /// The selection of an Extrude whose sole profile member names no Sketch, or
 /// one that the Design does not register, with its stored rings.
+#[derive(Clone)]
 pub(crate) struct SketchlessProfile {
     pub(crate) scope_id: String,
     /// Empty for a Sketch that the Design does not register.
