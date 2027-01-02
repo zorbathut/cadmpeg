@@ -703,7 +703,11 @@ fn parse_with_layout(
                     }
                     Some(reference)
                 };
-                if additional_owners.count.value != 0 && !layout.tail_reference && extra == 0 {
+                if additional_owners.count.value != 0
+                    && !layout.tail_reference
+                    && !fields.typed()
+                    && extra == 0
+                {
                     return None;
                 }
                 fields.zero(separator)?;
@@ -919,11 +923,9 @@ fn alignment_layout_with_layout(
         Some(run) => {
             let count = usize::try_from(run.count.value).ok()?;
             if count == 0
-                || !types
-                    .get(u64::from(scope.record_index))
-                    .is_some_and(|(_, version)| {
-                        matches!(version, 4 | 5) || alignment.additional_tail_reference.is_some()
-                    })
+                || !layout.tail_reference
+                    && stride != cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN
+                    && alignment.additional_tail_reference.is_none()
                 || run.references.len() != count
                 || run.count.offset != start.checked_add(u64_from_index(count_at))?
                 || !run
@@ -1042,9 +1044,21 @@ pub(crate) fn valid_alignment(
         .as_ref()
         .map_or(0, |run| run.references.len());
     let offsets_null = version_five(scope, types) && alignment.owners.len() == 2;
+    // The placement owners of a version-3 scope precede its alignment owners.
+    let first_additional = if version(scope, types) == Some(3) {
+        let last = alignment
+            .owners
+            .iter()
+            .filter_map(|lane| scope.sole_owner_at(lane.value, owners))
+            .map(DesignParameterOwner::local_ordinal)
+            .max();
+        last.and_then(|last| usize::try_from(last).ok()?.checked_add(1))
+            .unwrap_or_default()
+    } else {
+        alignment.owners.len()
+    };
     if (additional != 0 || version_five(scope, types))
-        && Some(scope.owners_among(owners).count())
-            != alignment.owners.len().checked_add(additional)
+        && Some(scope.owners_among(owners).count()) != first_additional.checked_add(additional)
     {
         return false;
     }
@@ -1062,7 +1076,7 @@ pub(crate) fn valid_alignment(
                         .sole_owner_at(reference.value, owners)
                         .is_some_and(|owner| {
                             usize::try_from(owner.local_ordinal()).ok()
-                                == alignment.owners.len().checked_add(ordinal)
+                                == first_additional.checked_add(ordinal)
                         })
             })
     }) {

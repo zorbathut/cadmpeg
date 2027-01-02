@@ -89,8 +89,9 @@ reference's inline GUID equals its target's registered type GUID.
 
 Four zero bytes precede four nonnull alignment-owner references in angle,
 Z-offset, X-offset, Y-offset order. Two zero bytes and a u32 additional-owner
-count `K` follow. A positive count supplies `K` nonnull owner references and
-selects the extended tail below. A zero count does not exclude it. These
+count `K` follow. A positive count supplies `K` nonnull owner references. It
+occurs with the extended tail below and, with typed references, with the tail
+that stores no added reference. A zero count occurs with each tail. These
 owners follow the four alignment owners in local-ordinal order and occur in
 the scope reference table.
 The zero-count form occupies six zero bytes. U32 locator count `2`, two
