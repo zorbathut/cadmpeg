@@ -149,10 +149,10 @@ impl<'a> Places<'a> {
         let (by_definition, settled) = (keys.index(owned()), keys.settled_index(owned()));
         Self {
             occurrences,
-            by_definition,
-            settled,
             parents,
             placements,
+            by_definition,
+            settled,
         }
     }
 
