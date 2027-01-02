@@ -696,9 +696,9 @@ pub(crate) enum F3dLossCode {
     FeatureExtrudeSketchTextSkipped => ("feature.extrude-sketch-text-skipped", Warning, FeatureHistoryRetained),
     /// Several region operands of one Extrude are composed as the union of their regions.
     FeatureExtrudeProfileGroupUnionAssumed => ("feature.extrude-profile-group-union-assumed", Warning, FeatureHistoryRetained),
-    /// The profile of an Extrude whose Sketch is absent is read from its end
-    /// faces, from the loops of its walls in the body, or from an Extrude whose
-    /// selection stores the same rings.
+    /// The profile of an Extrude whose Sketch is absent, or does not bound it, is
+    /// read from its end faces, from the loops of its walls in the body, or from
+    /// an Extrude whose selection stores the same rings.
     FeatureExtrudeProfileCapAssumed => ("feature.extrude-profile-cap-assumed", Warning, FeatureHistoryRetained),
     FeatureExtrudeProfileSketchAbsent => ("feature.extrude-profile-sketch-absent", Warning, FeatureHistoryRetained),
     FeatureExtrudeSurfaceProfileAssumed => ("feature.extrude-surface-profile-assumed", Warning, FeatureHistoryRetained),

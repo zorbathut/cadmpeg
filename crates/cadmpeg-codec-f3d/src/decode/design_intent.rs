@@ -2492,6 +2492,19 @@ pub(super) fn decode(inputs: DesignInputs<'_>) -> Result<DesignOutputs, CodecErr
             &cap_inputs,
         ),
     );
+    cap_profiles.extend(
+        crate::history::extrude_target::absent_sketch::held_sketch::read(
+            &extrusions,
+            &cap_inputs,
+            &crate::history::extrude_target::absent_sketch::held_sketch::Sources {
+                groups: &design.design_construction_operand_groups,
+                selections: &design.design_profile_curve_selections,
+                placements: &design.design_sketch_placements,
+                sketches: &sketches.planar,
+            },
+            &losses,
+        ),
+    );
     losses.retain(|loss| !cap_profiles.iter().any(|read| read.settles(loss)));
     losses.extend(
         cap_profiles

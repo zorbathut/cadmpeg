@@ -94,3 +94,27 @@ fn an_unread_selection_record_of_an_extrude_is_assumed_to_select_the_sketch() {
         assert_eq!(losses.count(), usize::from(charged));
     }
 }
+
+#[test]
+fn the_profile_that_the_step_shows_takes_the_place_of_the_selection() {
+    let (mut document, sketch) = over_a_sketch();
+    let shown = json::from_value(cadmpeg_core::json!({
+        "origin": {"x": 0.0, "y": 0.0, "z": 4.0},
+        "normal": {"x": 0.0, "y": 0.0, "z": 1.0},
+        "u_axis": {"x": 1.0, "y": 0.0, "z": 0.0},
+        "regions": [{"outer": [{"curve": {
+            "kind": "circle", "value": {"center": {"u": 6.0, "v": 1.0}, "radius": 2.0}
+        }}]}]
+    }))
+    .unwrap();
+    let scope = &mut document.records.design_parameter_scopes[0];
+    scope.extrude_mut().unwrap().extrude_cap_profile = Some(shown);
+    assert!(scope.extrude_profile().is_some());
+    let owned = crate::record_ids::neutral_cap_sketch_id(scope);
+    let PickTarget::SketchRegion { sketch: of, region } = target(&document.stated()) else {
+        panic!("expected a region")
+    };
+    assert_eq!(of, owned);
+    assert_ne!(of, sketch);
+    assert_eq!((region.outer.len(), region.holes.len()), (1, 0));
+}

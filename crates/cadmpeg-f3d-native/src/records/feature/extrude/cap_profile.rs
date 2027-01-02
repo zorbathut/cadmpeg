@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The profile of an Extrude whose Sketch is absent, as its end faces show it.
+//! The profile of an Extrude whose selection is not read, as its stored step
+//! shows it.
 
 use cadmpeg_ir::design::ops::sketch::PlanarCurve;
 use cadmpeg_ir::math::{Point3, Vector3};
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub struct DesignExtrudeCapProfile {
     /// The point of the profile plane that is nearest to the design origin.
     pub origin: Point3,
-    /// The unit profile normal of the scope.
+    /// The unit normal of the profile plane, in the sense of the profile normal.
     pub normal: Vector3,
     pub u_axis: Vector3,
     pub regions: Vec<DesignExtrudeCapRegion>,

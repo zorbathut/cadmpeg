@@ -1598,7 +1598,9 @@ pub(crate) fn cached_face_profiles(
 }
 
 /// The selected regions of a Sketch-profile operand as region groups.
-fn region_groups(selection: &DesignSketchProfileRegionSelection) -> Vec<DesignProfileRegionGroup> {
+pub(crate) fn region_groups(
+    selection: &DesignSketchProfileRegionSelection,
+) -> Vec<DesignProfileRegionGroup> {
     let region = |rings: &[&DesignSketchProfileRegion]| {
         rings
             .iter()

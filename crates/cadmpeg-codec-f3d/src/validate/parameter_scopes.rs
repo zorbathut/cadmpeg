@@ -194,14 +194,12 @@ pub(super) fn extrude_profile_faces_hold<'a>(
         })
 }
 
-/// Whether the cap profile of `scope` has a plane frame and closed regions, and
-/// takes the place of a profile that names no registered Sketch.
+/// Whether the cap profile of `scope` has a plane frame and closed regions.
 pub(super) fn extrude_cap_profile_holds(scope: &DesignParameterScope) -> bool {
     scope.extrude_cap_profile().is_none_or(|profile| {
         let unit =
             |vector: cadmpeg_ir::math::Vector3| (vector.dot(vector) - 1.0).abs() <= EPS_CAP_FRAME;
-        scope.extrude_profile().is_none()
-            && unit(profile.normal)
+        unit(profile.normal)
             && unit(profile.u_axis)
             && profile.normal.dot(profile.u_axis).abs() <= EPS_CAP_FRAME
             && !profile.regions.is_empty()

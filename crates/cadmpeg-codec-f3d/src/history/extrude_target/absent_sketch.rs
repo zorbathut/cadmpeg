@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-use cadmpeg_ir::design::ids::FeatureId;
+use cadmpeg_ir::design::ids::{FeatureId, SketchId};
 use cadmpeg_ir::design::ops::sketch::PlanarCurve;
 use cadmpeg_ir::math::{Point3, Vector3};
 use cadmpeg_ir::numeric::planar::segment::PlanarSegment;
@@ -51,6 +51,7 @@ pub(crate) mod component_turn;
 mod feet;
 mod floors;
 mod growth;
+pub(crate) mod held_sketch;
 mod mouths;
 mod moved;
 mod starts;
@@ -79,6 +80,8 @@ pub(crate) struct CapProfile {
     from_cache: bool,
     /// Whether a small turn of the component is taken out of the stored normal.
     is_turned_back: bool,
+    /// The Sketch of the selection, when the design holds it.
+    held_sketch: Option<SketchId>,
 }
 
 enum Source {
@@ -225,6 +228,7 @@ pub(crate) fn read(
                 assumed_kind: selection.assumed_kind(),
                 from_cache: selection.cached_faces.is_some(),
                 is_turned_back: false,
+                held_sketch: None,
             })
         });
         found.extend(read);
@@ -343,10 +347,12 @@ impl CapProfile {
             .map_or_else(String::new, |guid| {
                 format!(", whose asset GUID {guid} is not the Design's asset GUID")
             });
-        let missing = if self.from_cache {
-            "the design lost the faces of its profile and uses their cached geometry"
+        let missing = if let Some(sketch) = &self.held_sketch {
+            format!("its stored selection gives no region of its Sketch {sketch}")
+        } else if self.from_cache {
+            "the design lost the faces of its profile and uses their cached geometry".to_owned()
         } else {
-            "the design does not hold the Sketch of its profile"
+            "the design does not hold the Sketch of its profile".to_owned()
         };
         let turned_back = if self.is_turned_back {
             "; an occurrence turns the component of the feature by a small angle, and its present place is assumed to be the one at the pick, which takes the stored profile normal into the component"

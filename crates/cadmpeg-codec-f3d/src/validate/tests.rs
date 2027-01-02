@@ -33,6 +33,7 @@ mod counted_owners;
 mod datum_vertex;
 mod edge_identity;
 mod entity_bindings;
+mod extrude_cap_profile;
 mod extrude_limit_faces;
 mod extrude_limit_vertices;
 mod extrude_outside_targets;
