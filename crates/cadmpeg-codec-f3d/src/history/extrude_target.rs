@@ -17,6 +17,7 @@ use cadmpeg_ir::math::{Point3, Vector3};
 use cadmpeg_ir::report::loss::LossNote;
 use cadmpeg_ir::scalar::UnitVector3;
 use cadmpeg_ir::topology::parallel;
+use cadmpeg_ir::transform::Transform;
 
 use super::extrude_face_offset::along_face;
 use super::face_operand_history::{FaceNames, OwnNameFace};
@@ -1168,6 +1169,20 @@ pub(super) fn profile_frame(profile: &ProfileRef, sketches: &[Sketch]) -> Option
     let id = profile.planar()?.sketch()?;
     let sketch = sketches.iter().find(|sketch| sketch.id == *id)?;
     Some(sketch.frame)
+}
+
+/// `frame`, the frame of the Sketch of the profile of `extrusion`, in the
+/// component of the Extrude. The profile groups give the places of both
+/// components where another one holds the Sketch.
+pub(super) fn placed_frame(extrusion: &Extrusion<'_>, frame: SketchFrame) -> Option<SketchFrame> {
+    let Some(places) = &extrusion.profile_places else {
+        return Some(frame);
+    };
+    let placement = places
+        .source
+        .placement_in(&places.own)
+        .filter(Transform::is_proper_rigid)?;
+    frame.moved(placement)
 }
 
 fn crosses_travel(

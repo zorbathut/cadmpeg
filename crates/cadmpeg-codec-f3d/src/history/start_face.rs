@@ -9,7 +9,8 @@ use cadmpeg_ir::math::Vector3;
 use cadmpeg_ir::report::loss::LossNote;
 
 use super::extrude_target::{
-    aligned, changed_faces, exact_plane, profile_frame, sole_face_member_by_id, Inputs,
+    aligned, changed_faces, exact_plane, placed_frame, profile_frame, sole_face_member_by_id,
+    Inputs,
 };
 use super::face_boundaries::face_changes_across_state_chain;
 use super::face_recipe::own_name::{faces_with_every_name, named_faces};
@@ -35,11 +36,9 @@ impl Travel {
         let TravelSides::One(TravelEnd::Distance { length, .. }) = extrusion.travel.sides else {
             return None;
         };
+        let frame = profile_frame(&extrusion.profile, sketches)?;
         Some(Self {
-            sweep: profile_frame(&extrusion.profile, sketches)?
-                .normal
-                .get()
-                .unit()?,
+            sweep: placed_frame(extrusion, frame)?.normal.get().unit()?,
             length: extrusion.travel.sign()? * length,
             offset,
         })

@@ -16,8 +16,11 @@ use cadmpeg_f3d_native::history_records::{
     AsmHistoricalPersistentSubentityTag, AsmHistoricalPlane,
 };
 use cadmpeg_f3d_native::ids::brep_face_id;
+use cadmpeg_f3d_native::records::feature::extrude::limit_face::DesignOccurrencePlace;
+use cadmpeg_f3d_native::records::feature::extrude::profile_places::DesignProfilePlaces;
 use cadmpeg_f3d_native::records::feature::extrude::DesignExtrudeOperation;
 use cadmpeg_f3d_native::records::feature::scope::DesignFeatureKind;
+use cadmpeg_f3d_native::records::sketch_placement::SketchPlacementMatrix;
 use cadmpeg_f3d_native::records::topology::construction::DesignConstructionOperandGroup;
 use cadmpeg_ir::design::ids::SketchId;
 use cadmpeg_ir::math::{Point3, Vector3};
@@ -35,6 +38,10 @@ struct Case {
     /// The faces that repeat the names of the own face in full.
     namesakes: &'static [i64],
     end: Option<TravelEnd>,
+    /// The normal of the Sketch in its own component.
+    normal: Vector3,
+    /// The placement of the component of the Sketch in that of the Extrude.
+    placement: Option<[[f64; 4]; 4]>,
 }
 
 const CASE: Case = Case {
@@ -44,7 +51,21 @@ const CASE: Case = Case {
     reversed: false,
     namesakes: &[],
     end: None,
+    normal: Vector3 {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    },
+    placement: None,
 };
+
+/// The turn about the x axis that takes the direction -y to z.
+const TURN: [[f64; 4]; 4] = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, -1.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
 
 /// The face at which an Extrude over 2 mm starts, whose start member names the
 /// faces 100 and 101.
@@ -122,7 +143,7 @@ fn started(case: &Case) -> Vec<i64> {
         visible: None,
         frame: SketchFrame::new(
             Point3::new(0.0, 0.0, 0.0),
-            Vector3::new(0.0, 0.0, 1.0),
+            case.normal,
             Vector3::new(1.0, 0.0, 0.0),
         )
         .unwrap(),
@@ -141,8 +162,20 @@ fn started(case: &Case) -> Vec<i64> {
     };
     let profile = ProfileRef::Planar(PlanarProfileRef::Sketch(sketch.id.clone()));
     let mut operands = [operand];
+    let mut extrusion = extrusion(&scope, profile, travel);
+    extrusion.profile_places = case.placement.map(|placement| {
+        let place = |placement| DesignOccurrencePlace {
+            keys: Vec::new(),
+            placement,
+        };
+        DesignProfilePlaces {
+            group_record_index: 90,
+            own: place(SketchPlacementMatrix::IDENTITY),
+            source: place(SketchPlacementMatrix::try_from(placement).unwrap()),
+        }
+    });
     let losses = bind(
-        &[extrusion(&scope, profile, travel)],
+        &[extrusion],
         &[sketch],
         &mut Inputs {
             groups: &[group],
@@ -229,4 +262,24 @@ fn an_extrude_without_a_cap_starts_at_the_one_changed_face_with_every_name() {
     ] {
         assert!(started(&refused).is_empty(), "{:?}", refused.namesakes);
     }
+}
+
+#[test]
+fn an_extrude_of_a_turned_sketch_of_another_component_starts_at_the_named_face() {
+    let turned = Case {
+        normal: Vector3::new(0.0, -1.0, 0.0),
+        placement: Some(TURN),
+        ..CASE
+    };
+    assert_eq!(started(&turned), [100]);
+    let unplaced = Case {
+        placement: None,
+        ..turned
+    };
+    assert!(started(&unplaced).is_empty());
+    let along = Case {
+        placement: Some(TURN),
+        ..CASE
+    };
+    assert!(started(&along).is_empty());
 }
