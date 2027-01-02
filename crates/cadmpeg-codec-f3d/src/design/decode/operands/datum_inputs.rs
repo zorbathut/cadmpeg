@@ -502,7 +502,7 @@ impl Reader<'_, '_> {
                 self.vertex_point(record)?
             } else if ordinal == 0
                 && reference_type == Some(axis_rule::NORMAL_AT_POINT)
-                && self.registered(record, SKETCH_PROFILE_TYPE_GUID)
+                && self.types.is(record, SKETCH_PROFILE_TYPE_GUID)
             {
                 self.sketch_plane(record)
             } else {
@@ -530,11 +530,7 @@ impl Reader<'_, '_> {
     fn sketch_plane(&self, record: u32) -> DatumInputName {
         self.headers
             .get(&(self.stream, record))
-            .filter(|_| {
-                self.types
-                    .get(u64::from(record))
-                    .is_some_and(|(_, version)| version == 0)
-            })
+            .filter(|_| self.types.version_of(record, SKETCH_PROFILE_TYPE_GUID) == Some(0))
             .and_then(|header| sketch_profile_owner(self.bytes, self.records, header))
             .map_or(DatumInputName::Unread, |owner| {
                 DatumInputName::SketchPlane(owner.sketch_record_index)
