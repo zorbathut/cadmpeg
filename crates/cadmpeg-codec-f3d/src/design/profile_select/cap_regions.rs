@@ -2150,36 +2150,31 @@ pub(super) fn oriented_loops(
     Some(loops)
 }
 
-fn oriented_steps(
-    ends: &[&AsmHistoricalEdge],
-    position: impl Fn(i64) -> Option<Point3>,
-) -> Option<Vec<(i64, Point3, Point3)>> {
+/// The closed way along the edges `ends`, each with the vertices that it goes
+/// from and to. It starts along the first edge, or against it where `reversed`.
+/// A loop that runs its first edge twice can close in one of these ways alone.
+fn chained(ends: &[&AsmHistoricalEdge], reversed: bool) -> Option<Vec<(i64, i64, i64)>> {
     let mut steps: Vec<(i64, i64, i64)> = Vec::with_capacity(ends.len());
-    for (index, edge) in ends.iter().enumerate() {
+    for edge in ends {
         let (from, to) = (edge.start_vertex, edge.end_vertex);
         let step = match steps.last() {
             Some(&(_, _, previous)) if previous == from => (from, to),
             Some(&(_, _, previous)) if previous == to => (to, from),
             Some(_) => return None,
-            None if ends.len() == 1 => (from, to),
-            None => {
-                let next = ends.get(index.checked_add(1_usize)?)?;
-                let next = [next.start_vertex, next.end_vertex];
-                if next.contains(&to) {
-                    (from, to)
-                } else if next.contains(&from) {
-                    (to, from)
-                } else {
-                    return None;
-                }
-            }
+            None if reversed => (to, from),
+            None => (from, to),
         };
         steps.push((edge.edge, step.0, step.1));
     }
-    if steps.first()?.1 != steps.last()?.2 {
-        return None;
-    }
-    steps
+    (steps.first()?.1 == steps.last()?.2).then_some(steps)
+}
+
+fn oriented_steps(
+    ends: &[&AsmHistoricalEdge],
+    position: impl Fn(i64) -> Option<Point3>,
+) -> Option<Vec<(i64, Point3, Point3)>> {
+    chained(ends, false)
+        .or_else(|| chained(ends, true))?
         .into_iter()
         .map(|(edge, from, to)| Some((edge, position(from)?, position(to)?)))
         .collect()

@@ -8,6 +8,7 @@ use cadmpeg_f3d_native::records::feature::assembly_features::{
     DesignComponentOccurrenceDraft, DesignComponentOccurrencePlacement,
 };
 use cadmpeg_f3d_native::records::references::DesignClassTag;
+use cadmpeg_f3d_native::records::xref::XrefCurrentPose;
 
 const GUID: &str = "2ad641b3-9ea3-4e5f-a4da-926c3faeccae";
 const UP: Vector3 = Vector3 {
@@ -141,6 +142,22 @@ fn a_very_small_turn_gives_the_normal_in_the_component() {
     assert_eq!(inside(UP, 1.0e-10, &[occurrence(2, 10, TIPPED)]), None);
     let twice = [occurrence(2, 10, leaning), occurrence(2, 10, SPUN)];
     assert_eq!(inside(stored, 1.0e-10, &twice), None);
+
+    let posed = |rows: Option<[[f64; 4]; 4]>, placed| {
+        let mut posed = occurrence(2, 10, placed);
+        posed.current_pose = Some(XrefCurrentPose {
+            carrier_record_index: 900,
+            frame_bytes: Vec::new().into(),
+            transform: rows.map(|rows| rows.try_into().unwrap()),
+            last_operation_record_index: None,
+            superseded: false,
+        });
+        [posed]
+    };
+    let moved = posed(Some(leaning), SPUN);
+    let found = inside(stored, 1.0e-10, &moved).unwrap();
+    assert!(aligned(found, UP, 1.0e-10));
+    assert_eq!(inside(stored, 1.0e-10, &posed(None, leaning)), None);
 }
 
 /// What stays of one selection whose component an occurrence tips. The Extrude

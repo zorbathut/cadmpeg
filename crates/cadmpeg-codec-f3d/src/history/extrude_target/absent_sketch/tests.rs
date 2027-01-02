@@ -1152,6 +1152,16 @@ fn a_flat_face_without_bounds_counts_where_it_lies_before_the_far_end() {
 }
 
 #[test]
+fn a_travel_that_ends_with_its_hole_has_no_face_behind_it() {
+    let more = block(UNBOUNDED, [0, 9], [0, 9], [-6, -4]);
+    let before = [block(10, [0, 9], [0, 9], [0, 9]), more.clone()].concat();
+    let after = [pierced(&[([2, 5], [2, 5])]), more].concat();
+    let read = |length| one(Case::new(Cut, length, &[4]), &before, &after);
+    assert!(read(-9.0).is_some());
+    assert!(read(-10.0).is_none());
+}
+
+#[test]
 fn the_first_region_of_a_group_is_the_outline_of_its_parts() {
     let before = block(10, [0, 9], [0, 9], [0, 9]);
     let after = pierced(&[([2, 5], [2, 5])]);
@@ -1524,6 +1534,10 @@ fn an_edge_that_a_loop_runs_twice_is_no_wall_of_a_hole() {
             [9, 9, 9],
             [0, 9, 9],
         ];
+        // The first edge runs from the second corner in the stored order.
+        faces[5]
+            .3
+            .push(vec![[7, 8, 9], [6, 7, 9], [7, 8, 9], [7, 7, 9]]);
         faces
     };
     let before = slit(block(10, [0, 9], [0, 9], [0, 9]));

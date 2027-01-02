@@ -107,9 +107,9 @@ impl Inputs<'_> {
     }
 
     /// Whether a travel along `direction` to the height `end` reaches the far
-    /// end of each of `holes` and meets no other face of the state behind it.
-    /// `None` where a face has no known bounds and is no flat face that ends
-    /// before the far end.
+    /// end of each of `holes` and meets no other face of the state behind it. A
+    /// travel that ends at the far end has nothing behind it. `None` where a face
+    /// has no known bounds and is no flat face that ends before the far end.
     fn leaves_the_body(
         &self,
         step: &Step,
@@ -120,7 +120,8 @@ impl Inputs<'_> {
     ) -> Option<bool> {
         let tolerance = self.linear_tolerance;
         let history = &self.histories[step.history];
-        let envelopes = history.face_envelopes(history.states().get(step.state)?)?;
+        let state = history.states().get(step.state)?;
+        let envelopes = history.face_envelopes(state).unwrap_or_default();
         let rows = KeyedRows::new(&envelopes);
         let bounds = |face: i64| rows.sole(face).map(|row| [row.low, row.high]);
         for hole in holes {
@@ -133,16 +134,20 @@ impl Inputs<'_> {
             if far > end + tolerance {
                 return Some(false);
             }
-            let around = hole
+            if far >= end - tolerance {
+                continue;
+            }
+            let swept = hole
                 .iter()
                 .map(|wall| bounds(*wall))
-                .collect::<Option<Vec<_>>>()?
-                .into_iter()
-                .reduce(hull)?;
-            let moved = around.map(|corner| corner.translated(direction, end - far));
-            let swept = hull(around, moved);
+                .collect::<Option<Vec<_>>>()
+                .and_then(|walls| walls.into_iter().reduce(hull))
+                .map(|around| {
+                    let moved = around.map(|corner| corner.translated(direction, end - far));
+                    hull(around, moved)
+                });
             for face in step.after.faces.iter().filter(|face| !hole.contains(face)) {
-                let Some(held) = bounds(*face) else {
+                let (Some(held), Some(swept)) = (bounds(*face), swept) else {
                     if flat_face_top(index, *face, direction, tolerance)? <= far + tolerance {
                         continue;
                     }

@@ -12,7 +12,8 @@ impl Inputs<'_> {
     /// The profile that the faces in the start plane show, where the travel runs
     /// on one side to a target or through all. Its far end has no known plane. A
     /// Cut makes such a face where it starts in the body, and no point that it
-    /// makes or removes lies before that plane or beside the profile.
+    /// makes or removes lies before that plane or beside the profile. A face that
+    /// takes the place of one with its outline is the end of a moved face.
     pub(super) fn starts(
         &self,
         selection: &SketchlessProfile,
@@ -41,6 +42,25 @@ impl Inputs<'_> {
         let before = HistoricalTopologyIndex::new(&step.before);
         let shown = self.shown_at(&end, (step, &after, &before), normal, selection);
         let [shown] = <[Shown; 1]>::try_from(shown).ok()?;
+        let gone = step
+            .before
+            .faces
+            .iter()
+            .copied()
+            .filter(|face| !step.after.faces.contains(face))
+            .collect::<Vec<_>>();
+        let is_moved = self
+            .parallel_faces(&step.before, &before, &gone, normal, outward)
+            .into_iter()
+            .filter_map(|(face, _)| self.region_of(shown.frame, &before, face))
+            .any(|region| {
+                let region = [region];
+                let mut made = shown.regions.iter();
+                made.any(|made| self.same_outline(std::slice::from_ref(made), &region))
+            });
+        if is_moved {
+            return None;
+        }
         let is_whole = travel.operation != DesignExtrudeOperation::Cut
             || self.is_whole_cut(&shown, step, [start, ahead * f64::INFINITY]);
         is_whole.then_some(shown)

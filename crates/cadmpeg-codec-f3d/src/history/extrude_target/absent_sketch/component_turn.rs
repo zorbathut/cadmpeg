@@ -100,8 +100,14 @@ pub(crate) fn slightly_turned<'s>(
                 && !sources.stores_a_place(selection)
                 && sources.occurrences.iter().any(|occurrence| {
                     native_stream(&occurrence.id) == native_stream(&selection.scope_id)
-                        && occurrence.transform().is_some_and(|placement| {
-                            let normal = turned(placement.value, selection.normal);
+                        && [
+                            occurrence.transform().map(|placement| placement.value),
+                            current_place(occurrence),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .any(|placement| {
+                            let normal = turned(placement, selection.normal);
                             !aligned(normal, selection.normal, angular)
                         })
                 })
@@ -136,8 +142,18 @@ pub(crate) fn slightly_turned<'s>(
     Ok(found.collect())
 }
 
+/// The place that `occurrence` has now in the root component, when the design
+/// stores it apart from the place of its insertion.
+fn current_place(occurrence: &DesignComponentOccurrence) -> Option<SketchPlacementMatrix> {
+    match occurrence.current_pose.as_ref()?.transform {
+        Some(transform) => transform.rows().try_into().ok(),
+        None => Some(SketchPlacementMatrix::IDENTITY),
+    }
+}
+
 /// The direction `normal` of the root component in the frame of `component`,
-/// where it has nearly the same coordinates there.
+/// where it has nearly the same coordinates there. The present place of the
+/// sole occurrence comes before the places of insertion.
 fn slightly_off(
     normal: Vector3,
     component: u64,
@@ -145,7 +161,17 @@ fn slightly_off(
     occurrences: &[&DesignComponentOccurrence],
     angular: f64,
 ) -> Option<Vector3> {
-    let inside = in_component(normal, component, components, occurrences)?;
+    let mut placed = occurrences
+        .iter()
+        .filter(|held| held.component_record_index == component);
+    let now = match (placed.next(), placed.next()) {
+        (Some(occurrence), None) => current_place(occurrence),
+        _ => None,
+    };
+    let inside = match now {
+        Some(placement) => turned_back(normal, placement),
+        None => in_component(normal, component, components, occurrences)?,
+    };
     (!aligned(inside, normal, angular) && normal.dot(normal) - inside.dot(normal) <= EPS_NORMAL)
         .then_some(inside)
 }
