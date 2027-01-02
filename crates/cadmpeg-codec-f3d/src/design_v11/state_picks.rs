@@ -92,6 +92,7 @@ use std::sync::Arc;
 pub(super) mod body_identity;
 mod consumed_slots;
 mod datum_faces;
+mod rolled_back;
 mod tail_slots;
 mod tool_entities;
 mod topo;
@@ -609,6 +610,7 @@ fn walk_feature_in_scope(
         datum_face_normal: None,
         assumed_datum: std::cell::Cell::new(false),
         assumed_datum_face: std::cell::Cell::new(false),
+        assumed_target_names: std::cell::Cell::new(false),
         assumed_datum_input: std::cell::Cell::new(false),
         ranked_datum_input: std::cell::Cell::new(false),
         assumed_decal_target: std::cell::Cell::new(false),
@@ -646,6 +648,12 @@ fn walk_feature_in_scope(
     if walker.assumed_datum_face.get() {
         losses.push(F3dLossCode::FeatureDatumReferencedFaceAssumed.note(format!(
             "feature {}: its simple datum face recipe is assumed to select the one explicitly referenced face candidate that is unique in every stored input state",
+            feature.id
+        )).with_entity(feature.id.as_str()));
+    }
+    if walker.assumed_target_names.get() {
+        losses.push(F3dLossCode::FeatureFaceRecipeOwnNameAssumed.note(format!(
+            "feature {}: the feature stands behind the rollback marker and the design stores no state for it; a side of its extent is assumed to end at the face of the current model that the first prefix operand of its target recipe names (DR-335)",
             feature.id
         )).with_entity(feature.id.as_str()));
     }
@@ -1585,6 +1593,11 @@ struct OperandSlots<'a> {
     component_faces: HashMap<OperandKey<'a>, (&'a str, &'a DesignInputEntity)>,
     faces: HashMap<OperandKey<'a>, Option<(Vec<i64>, bool)>>,
     partly_named_faces: FastSet<OperandKey<'a>>,
+    /// The targets of Extrudes behind the rollback marker whose faces are those
+    /// of the current model.
+    rolled_back_targets: FastSet<OperandKey<'a>>,
+    /// The lost targets whose plane the end face of their Extrude shows.
+    shown_ends: FastSet<OperandKey<'a>>,
     edges: HashMap<OperandKey<'a>, Option<(Vec<i64>, bool)>>,
     edge_sources: FastMap<OperandKey<'a>, Option<&'a str>>,
     body_sources: FastMap<OperandKey<'a>, Option<&'a str>>,
@@ -1703,6 +1716,27 @@ impl<'a> OperandSlots<'a> {
             .filter_map(|operand| {
                 let stream = native_stream(&operand.id)?;
                 Some((stream, operand.scope_record_index, operand.record_index()))
+            })
+            .collect();
+
+        let mut rolled_back_targets = FastSet::default();
+        for (key, slot) in rolled_back::targets(records) {
+            faces.entry(key).or_insert_with(|| {
+                rolled_back_targets.insert(key);
+                Some((vec![slot], true))
+            });
+        }
+
+        let shown_ends = records
+            .design_parameter_scopes
+            .iter()
+            .filter_map(|scope| {
+                let end = scope.extrude_shown_end()?;
+                Some((
+                    native_stream(&scope.id)?,
+                    scope.record_index,
+                    end.record_index,
+                ))
             })
             .collect();
 
@@ -2116,6 +2150,8 @@ impl<'a> OperandSlots<'a> {
             component_faces,
             faces,
             partly_named_faces,
+            rolled_back_targets,
+            shown_ends,
             edges,
             edge_sources,
             body_sources,
@@ -3473,6 +3509,7 @@ struct FeatureWalker<'a, 'b> {
     datum_face_normal: Option<UnitVector3>,
     assumed_datum: std::cell::Cell<bool>,
     assumed_datum_face: std::cell::Cell<bool>,
+    assumed_target_names: std::cell::Cell<bool>,
     assumed_datum_input: std::cell::Cell<bool>,
     ranked_datum_input: std::cell::Cell<bool>,
     assumed_decal_target: std::cell::Cell<bool>,
@@ -4084,6 +4121,15 @@ impl FeatureWalker<'_, '_> {
             } else {
                 self.assumed_datum.set(true);
             }
+        }
+        let names_target = !asm_slot_direct
+            && kind == EntityKind::Face
+            && u32::try_from(value).ok().is_some_and(|record| {
+                let key = (self.stream, self.scope_record_index, record);
+                self.slots.rolled_back_targets.contains(&key)
+            });
+        if names_target {
+            self.assumed_target_names.set(true);
         }
         let body_confirmed = tail.zip(tail_key).is_some_and(|(tail, key)| {
             historical_brep_source(&tail.history) == source
@@ -4831,6 +4877,30 @@ impl FeatureWalker<'_, '_> {
         }
     }
 
+    /// Charge the lost target of an end that the end face of the Extrude shows.
+    fn unresolved_shown_end(&mut self, role: &str, plane: &Construction<kinds::Plane>) {
+        for input in &plane.inputs {
+            let Some(InputReference::Picks(picks)) = &input.reference else {
+                continue;
+            };
+            let is_shown = matches!(&picks.picks, Picks::Named(members)
+            if members.as_slice().iter().any(|pick| {
+                integer_native_record(pick).is_some_and(|record| {
+                    let key = (self.stream, self.scope_record_index, record);
+                    self.slots.shown_ends.contains(&key)
+                })
+            }));
+            if is_shown {
+                self.unresolved_picks(
+                    F3dLossCode::FeatureExtrudeLimitFaceUnresolved,
+                    role,
+                    ExpectedKind::FaceOrBody,
+                    picks,
+                );
+            }
+        }
+    }
+
     fn solid_output(&mut self, at: &str, output: &mut SolidOutput) {
         if let Some(boolean) = &mut output.boolean {
             self.boolean(&format!("{at}.boolean"), boolean);
@@ -5107,6 +5177,9 @@ impl FeatureWalker<'_, '_> {
                     for (name, limit) in [("span start", start), ("span end", end)] {
                         if let Limit::ToPoint(point) = &**limit {
                             self.unresolved_point(name, point);
+                        }
+                        if let Limit::ToPlane(plane) = &**limit {
+                            self.unresolved_shown_end(name, plane);
                         }
                         if let Limit::ToGeometry { target, .. } = &mut **limit {
                             self.unresolved_picks(

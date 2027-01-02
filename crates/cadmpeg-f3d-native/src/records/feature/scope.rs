@@ -26,7 +26,10 @@ use super::direct_face::{
 };
 use super::emboss::DesignEmbossConstruction;
 use super::extrude::cap_profile::DesignExtrudeCapProfile;
-use super::extrude::limit_face::{DesignExtrudeLimitFace, DesignExtrudeLimitVertex};
+use super::extrude::limit_face::{
+    DesignExtrudeLimitFace, DesignExtrudeLimitVertex, DesignExtrudeOutsideTarget,
+    DesignExtrudeShownEnd,
+};
 use super::extrude::opposed_normal::DesignExtrudeOpposedNormal;
 use super::extrude::profile_places::DesignProfilePlaces;
 use super::extrude::{
@@ -373,6 +376,11 @@ cadmpeg_core::named_optional_field!(
     deserialize_extrude_cap_profile,
     DesignExtrudeCapProfile,
     "extrude_cap_profile"
+);
+cadmpeg_core::named_optional_field!(
+    deserialize_extrude_shown_end,
+    DesignExtrudeShownEnd,
+    "extrude_shown_end"
 );
 cadmpeg_core::named_optional_field!(
     deserialize_extrude_opposed_normal,
@@ -2341,6 +2349,8 @@ fn extrude_scope_is_absent(extrude: Option<&DesignExtrudeScope>) -> bool {
                 && extrude.join_consumed_bodies.is_none()
                 && extrude.extrude_limit_faces.is_empty()
                 && extrude.extrude_limit_vertices.is_empty()
+                && extrude.extrude_outside_targets.is_empty()
+                && extrude.extrude_shown_end.is_none()
                 && extrude.extrude_opposed_normal.is_none()
                 && extrude.extrude_profile_places.is_empty()
                 && extrude.extrude_profile_faces.is_empty()
@@ -2447,6 +2457,16 @@ pub struct DesignExtrudeScope {
     /// The vertices of other occurrences that end sides of the Extrude.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extrude_limit_vertices: Vec<DesignExtrudeLimitVertex>,
+    /// The targets in other occurrences that no face of this design resolves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extrude_outside_targets: Vec<DesignExtrudeOutsideTarget>,
+    /// The end that the end face of the Extrude shows, where its target is lost.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_extrude_shown_end"
+    )]
+    pub extrude_shown_end: Option<DesignExtrudeShownEnd>,
     /// The stored profile normal, where the Sketch has the opposite z axis.
     #[serde(
         default,
@@ -4804,6 +4824,15 @@ impl DesignParameterScope {
     pub fn extrude_limit_vertices(&self) -> &[DesignExtrudeLimitVertex] {
         self.extrude()
             .map_or(&[], |extrude| extrude.extrude_limit_vertices.as_slice())
+    }
+
+    pub fn extrude_outside_targets(&self) -> &[DesignExtrudeOutsideTarget] {
+        self.extrude()
+            .map_or(&[], |extrude| extrude.extrude_outside_targets.as_slice())
+    }
+
+    pub fn extrude_shown_end(&self) -> Option<DesignExtrudeShownEnd> {
+        self.extrude().and_then(|extrude| extrude.extrude_shown_end)
     }
 
     pub fn extrude_opposed_normal(&self) -> Option<DesignExtrudeOpposedNormal> {

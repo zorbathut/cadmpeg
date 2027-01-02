@@ -108,6 +108,50 @@ pub(super) fn extrude_limit_vertices_hold<'a>(
     )
 }
 
+pub(super) fn extrude_outside_targets_hold<'a>(
+    scope: &DesignParameterScope,
+    groups: &(impl Iterator<Item = &'a DesignConstructionOperandGroup> + Clone),
+) -> bool {
+    hold_one_group_each(
+        scope.extrude_outside_targets(),
+        groups,
+        |outside| outside.group_record_index,
+        |group, outside| {
+            group.extrude_face_role() == Some(DesignExtrudeFaceRole::Termination)
+                && is_sole_member(group, outside.record_index)
+                && !outside.own.is_same_occurrence(&outside.target)
+                && !outside.names.is_empty()
+        },
+    )
+}
+
+/// Whether the shown end of `scope` names the sole member of a termination group
+/// and is away from the profile plane of a one-sided Extrude to a face.
+pub(super) fn extrude_shown_end_holds<'a>(
+    scope: &DesignParameterScope,
+    groups: &(impl Iterator<Item = &'a DesignConstructionOperandGroup> + Clone),
+) -> bool {
+    let Some(end) = scope.extrude_shown_end() else {
+        return true;
+    };
+    let ends_at_a_face = scope.extrude_prologue().is_some_and(|prologue| {
+        prologue.extent()
+            == Some(
+                cadmpeg_f3d_native::records::feature::extrude::DesignExtrudeExtent::OneSidedToFace,
+            )
+    });
+    let mut named = groups
+        .clone()
+        .filter(|group| group.record_index == end.group_record_index);
+    let (Some(group), None) = (named.next(), named.next()) else {
+        return false;
+    };
+    ends_at_a_face
+        && group.extrude_face_role() == Some(DesignExtrudeFaceRole::Termination)
+        && is_sole_member(group, end.record_index)
+        && end.height.get() != 0.0
+}
+
 pub(super) fn extrude_profile_places_hold<'a>(
     scope: &DesignParameterScope,
     groups: &(impl Iterator<Item = &'a DesignConstructionOperandGroup> + Clone),
@@ -1985,6 +2029,14 @@ pub(super) fn validate_parameter_scopes(
         check(
             "extrude_limit_vertices",
             extrude_limit_vertices_hold(scope, &scope_groups),
+        );
+        check(
+            "extrude_outside_targets",
+            extrude_outside_targets_hold(scope, &scope_groups),
+        );
+        check(
+            "extrude_shown_end",
+            extrude_shown_end_holds(scope, &scope_groups),
         );
         check(
             "extrude_opposed_normal",
