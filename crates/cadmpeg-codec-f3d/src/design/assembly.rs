@@ -1823,7 +1823,7 @@ fn project_qualified_operands(
                     path.record_index,
                     link.wrapper_record_index,
                 ) && path.two_keys_in_one_typed_record();
-                if let Some((id, consumed)) = paths.resolve(stream, &keys) {
+                if let Some((id, consumed)) = paths.resolve_operand(stream, &keys) {
                     if consumed != keys.len()
                         && paths.refuses_residual_keys(stream, &id, require_complete_local_path)
                     {
@@ -1960,6 +1960,7 @@ mod tests {
 
     mod frame_conversion;
     mod joint_placed_count;
+    mod repeated_component;
     mod root_path_joint_origin;
     mod scope_lanes;
 

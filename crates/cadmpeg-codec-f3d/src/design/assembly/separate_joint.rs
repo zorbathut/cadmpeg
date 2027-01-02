@@ -71,7 +71,7 @@ fn operands_project(scope: &DesignParameterScope, paths: &LocalOccurrencePaths) 
             .map(|key| key.value.as_str().to_ascii_lowercase())
             .collect::<Vec<_>>();
         paths
-            .resolve(stream, &keys)
+            .resolve_operand(stream, &keys)
             .is_some_and(|(occurrence, consumed)| {
                 consumed == keys.len()
                     && paths.has_projected_joint_operand(&OperandContainer::Occurrence {

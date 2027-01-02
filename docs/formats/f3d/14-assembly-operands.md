@@ -256,6 +256,11 @@ The operand path supplies the occurrence or document context that contains
 that construction. The connector frame and alignment values remain fields
 of the scope independently of the referenced occurrence's placement.
 
+The first key of an operand path names an occurrence in the component that owns
+the scope. Where the design places that component several times, each placement
+shows this one occurrence. The joint relates its two operands in the frame of
+the component and holds in each placement.
+
 A connector reference can name a `JointOrigin` scope of the same stream. The
 all-zero occurrence key of a root path names the document root and no
 construction. When the path of a connector is the root path and its reference

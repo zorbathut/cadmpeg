@@ -265,6 +265,9 @@ pub(crate) fn mark_superseded(
 #[derive(Default)]
 pub(crate) struct LocalOccurrencePaths {
     paths: std::collections::HashMap<(String, Vec<String>), Option<OccurrenceId>>,
+    /// The first occurrence of each ambiguous path whose occurrences all come
+    /// from the same native records.
+    repeated: std::collections::HashMap<(String, Vec<String>), OccurrenceId>,
     unplaced_external: Vec<String>,
     projected_occurrence_is_external: BTreeMap<OccurrenceId, bool>,
     /// The paths of a rigid group, where the design has an insert with a key:
@@ -347,8 +350,10 @@ impl LocalOccurrencePaths {
             projected_occurrence_is_external,
             ..Self::default()
         };
+        let mut first = std::collections::HashMap::<_, Option<(&OccurrenceId, Vec<&str>)>>::new();
         for leaf in occurrences {
             let mut keys = Vec::new();
+            let mut records = Vec::new();
             let mut current = leaf;
             let mut stream = None;
             for _ in 0..=occurrences.len() {
@@ -358,6 +363,12 @@ impl LocalOccurrencePaths {
                     }
                     stream = Some(source_stream);
                     keys.push(key.to_ascii_lowercase());
+                    records.extend(
+                        current
+                            .native_ref
+                            .as_ref()
+                            .map(cadmpeg_ir::ids::Identity::as_str),
+                    );
                 }
                 let Some(parent) = parents.get(&current.id) else {
                     break;
@@ -371,23 +382,28 @@ impl LocalOccurrencePaths {
                 continue;
             };
             keys.reverse();
-            if keys.is_empty() {
-                continue;
+            records.reverse();
+            for start in 0..keys.len() {
+                let path = (stream.to_owned(), keys[start..].to_vec());
+                cadmpeg_core::collections::insert_agreeing(
+                    &mut first,
+                    path.clone(),
+                    (&leaf.id, records[start..].to_vec()),
+                    |(_, held), (_, records)| held == records,
+                );
+                cadmpeg_core::collections::insert_consistent(
+                    &mut result.paths,
+                    path,
+                    leaf.id.clone(),
+                );
             }
-            for start in 1..keys.len() {
-                result.insert(stream, keys[start..].to_vec(), &leaf.id);
-            }
-            result.insert(stream, keys, &leaf.id);
         }
+        result.repeated = first
+            .into_iter()
+            .filter(|(path, _)| result.paths.get(path) == Some(&None))
+            .filter_map(|(path, held)| Some((path, held?.0.clone())))
+            .collect();
         result
-    }
-
-    fn insert(&mut self, stream: &str, keys: Vec<String>, id: &OccurrenceId) {
-        cadmpeg_core::collections::insert_consistent(
-            &mut self.paths,
-            (stream.to_owned(), keys),
-            id.clone(),
-        );
     }
 
     pub(crate) fn requires_external_binding(&self, stream: &str) -> bool {
@@ -443,12 +459,36 @@ impl LocalOccurrencePaths {
     }
 
     pub(crate) fn resolve(&self, stream: &str, keys: &[String]) -> Option<(OccurrenceId, usize)> {
-        for count in (1..=keys.len()).rev() {
-            if let Some(id) = self.paths.get(&(stream.to_owned(), keys[..count].to_vec())) {
-                return id.clone().map(|id| (id, count));
-            }
-        }
-        None
+        let (id, _, count) = self.longest(stream, keys)?;
+        id.cloned().map(|id| (id, count))
+    }
+
+    /// The occurrence that the path of a joint operand names. A definition with
+    /// several placements repeats each occurrence that it contains. A joint is
+    /// stated in the frame of its own definition, so the first repetition
+    /// stands for the contained occurrence.
+    pub(crate) fn resolve_operand(
+        &self,
+        stream: &str,
+        keys: &[String],
+    ) -> Option<(OccurrenceId, usize)> {
+        let (id, path, count) = self.longest(stream, keys)?;
+        let id = id.or_else(|| self.repeated.get(&path))?;
+        Some((id.clone(), count))
+    }
+
+    /// The entry of the longest listed start of `keys`, with its path and its
+    /// key count.
+    fn longest(
+        &self,
+        stream: &str,
+        keys: &[String],
+    ) -> Option<(Option<&OccurrenceId>, (String, Vec<String>), usize)> {
+        (1..=keys.len()).rev().find_map(|count| {
+            let path = (stream.to_owned(), keys[..count].to_vec());
+            let id = self.paths.get(&path)?.as_ref();
+            Some((id, path, count))
+        })
     }
 }
 
@@ -681,6 +721,7 @@ mod tests {
             unplaced_external: vec!["f3d:xref:reference#1".to_owned()],
             projected_occurrence_is_external: BTreeMap::from([(external.clone(), true)]),
             paths: std::collections::HashMap::new(),
+            repeated: std::collections::HashMap::new(),
             settled: None,
         };
         for require_complete_local_path in [false, true] {
