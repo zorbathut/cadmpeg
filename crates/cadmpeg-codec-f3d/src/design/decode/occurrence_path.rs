@@ -48,20 +48,21 @@ pub(super) fn parse_wrapper_path(frame: &[u8]) -> Option<u32> {
         .then(|| u32::try_from(path).ok())?
 }
 
+pub(super) struct RootPath {
+    pub(super) key: DesignRelaxedGuidText,
+    pub(super) identities: [DesignRelaxedGuidText; 2],
+    /// The word after the u32 `2` that closes the identity pair, `0` or `1`.
+    pub(super) pair_word: u32,
+}
+
 /// Validate a zero-count `96CBEA21` root occurrence-path frame and return its
-/// `(root_key, first_identity, second_identity)`.
-pub(super) fn parse_root_path(
-    frame: &[u8],
-) -> Option<(
-    DesignRelaxedGuidText,
-    DesignRelaxedGuidText,
-    DesignRelaxedGuidText,
-)> {
+/// fields.
+pub(super) fn parse_root_path(frame: &[u8]) -> Option<RootPath> {
     if frame.len() != root::LEN
         || View::u32_le_at(frame, root::EMPTY_REFERENCE)? != 0
         || View::u64_le_at(frame, root::CONSTANT_ONE)? != 1
         || View::u32_le_at(frame, root::CONSTANT_TWO)? != 2
-        || frame.get(root::ZERO_TAIL..root::LEN)? != [0; 8]
+        || frame.get(root::ZERO_TAIL..root::LEN)? != [0; 4]
     {
         return None;
     }
@@ -71,7 +72,12 @@ pub(super) fn parse_root_path(
     }
     let (first, _) = fixed_relaxed_guid_text(frame, root::FIRST_IDENTITY)?;
     let (second, _) = fixed_relaxed_guid_text(frame, root::SECOND_IDENTITY)?;
-    Some((root_key, first, second))
+    let pair_word = View::u32_le_at(frame, root::PAIR_WORD).filter(|word| *word <= 1)?;
+    Some(RootPath {
+        key: root_key,
+        identities: [first, second],
+        pair_word,
+    })
 }
 
 /// The counted occurrence keys of a `96CBEA21` path frame, outermost first,

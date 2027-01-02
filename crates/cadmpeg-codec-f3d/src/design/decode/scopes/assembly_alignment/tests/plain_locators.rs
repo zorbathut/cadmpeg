@@ -86,8 +86,8 @@ impl Spelling {
         bytes
     }
 
-    /// A locator with the path to the occurrence `key` and its wrapper.
-    fn locator(self, record: u32, key: &str, construction: bool, pose: bool) -> Vec<u8> {
+    /// A locator with the record `path` and its wrapper.
+    fn locator(self, record: u32, path: &[u8], construction: bool, pose: bool) -> Vec<u8> {
         let mut bytes = Vec::new();
         indexed_header(&mut bytes, *b"280", record);
         bytes.extend([0; 10]);
@@ -106,7 +106,7 @@ impl Spelling {
         self.reference(&mut bytes, record + 2);
         bytes.extend(2_u32.to_le_bytes());
         bytes.extend([0; 2]);
-        push_path_record(&mut bytes, record + 1, &[key], &[]);
+        bytes.extend(path);
         indexed_header(&mut bytes, *b"333", record + 2);
         bytes.extend([0; 10]);
         bytes.push(1);
@@ -116,9 +116,24 @@ impl Spelling {
     }
 
     fn decoded(self, version: u32, construction: bool, pose: bool) -> DesignParameterScope {
+        let paths = [(LOCATORS[0], KEYS[0]), (LOCATORS[1], KEYS[1])].map(|(record, key)| {
+            let mut path = Vec::new();
+            push_path_record(&mut path, record + 1, &[key], &[]);
+            path
+        });
+        self.decoded_with(version, &paths, construction, pose)
+    }
+
+    fn decoded_with(
+        self,
+        version: u32,
+        paths: &[Vec<u8>; 2],
+        construction: bool,
+        pose: bool,
+    ) -> DesignParameterScope {
         let mut bytes = self.scope();
-        for (record, key) in LOCATORS.into_iter().zip(KEYS) {
-            bytes.extend(self.locator(record, key, construction, pose));
+        for (record, path) in LOCATORS.into_iter().zip(paths) {
+            bytes.extend(self.locator(record, path, construction, pose));
         }
         indexed_header(&mut bytes, *b"300", TAIL);
         let others = [&CONNECTORS[..], &OWNERS, &[TAIL]].concat();
@@ -180,5 +195,44 @@ fn a_version_three_locator_of_the_version_two_length_gives_no_path() {
         let scope = Spelling { typed: false }.decoded(3, true, pose);
         assert!(scope.assembly_alignment().is_some());
         assert_eq!(keys(&scope), None, "pose {pose}");
+    }
+}
+
+/// The path record of the component that owns the scope, with a pair word.
+fn root_path(record: u32, word: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    cadmpeg_test_support::bytes::push_lp(&mut bytes, "260");
+    bytes.extend(u64::from(record).to_le_bytes());
+    bytes.extend([0; 6 + 4]);
+    lp_utf16(&mut bytes, "00000000-0000-0000-0000-000000000000");
+    bytes.extend(0_u32.to_le_bytes());
+    bytes.extend(1_u64.to_le_bytes());
+    for _ in 0..2 {
+        lp_utf16(&mut bytes, OWNER_GUID);
+    }
+    bytes.extend(2_u32.to_le_bytes());
+    bytes.extend(word.to_le_bytes());
+    bytes.extend([0; 4]);
+    bytes
+}
+
+#[test]
+fn a_root_path_reads_with_the_pair_word_zero_or_one() {
+    for (word, words) in [(0, Some(vec![])), (1, Some(vec![1])), (2, None)] {
+        let mut path = Vec::new();
+        push_path_record(&mut path, LOCATORS[1] + 1, &[KEYS[1]], &[]);
+        let paths = [root_path(LOCATORS[0] + 1, word), path];
+        let scope = Spelling { typed: false }.decoded_with(2, &paths, true, true);
+        let read = scope
+            .assembly_alignment()
+            .and_then(|alignment| alignment.operand_path_refs())
+            .map(|[root, _]| {
+                assert!(root.is_root());
+                root.identity_pair_words()
+                    .iter()
+                    .map(|word| word.value)
+                    .collect::<Vec<_>>()
+            });
+        assert_eq!(read, words, "pair word {word}");
     }
 }

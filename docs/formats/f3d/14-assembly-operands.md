@@ -741,8 +741,11 @@ This fifteen-byte indexed header is followed by six zero bytes, u32 count 0
 at offset 21, and the
 LP-UTF16 root key `00000000-0000-0000-0000-000000000000` at offset 25.
 Offset 101 stores u32 0, offset 105 stores u64 1, and offsets 113 and 189
-store the two LP-UTF16 identity GUIDs. Offset 265 stores u32 2; eight zero
-bytes at offset 269 close the frame. This path selects the component that
+store the two LP-UTF16 identity GUIDs. Offset 265 stores u32 2, and offset 269
+stores the u32 pair word, `0` or `1`. Four zero bytes at offset 273 close the
+frame. What the pair word states is open (DR-253). The decoder reads a path with
+pair word `1` as one with `0`, and a joint or a rigid group of such a path
+reports `assembly.operand-path-word-assumed`. This path selects the component that
 owns the scope ("**Owner of a scope.**") and has no occurrence member. The
 first identity GUID is the asset GUID of the Design asset. The second is the
 body context of the component that owns the scope ("**Body context.**"). The

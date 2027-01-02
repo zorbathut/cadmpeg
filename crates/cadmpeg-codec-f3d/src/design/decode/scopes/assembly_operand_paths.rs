@@ -799,11 +799,18 @@ fn exact_assembly_operand_path(
                 usize::try_from(View::u32_le_at(bytes, after_tag.checked_add(14)?)?).ok()?;
             if count == 0 && type_guid.is_some() {
                 use crate::layout::assembly_root_operand_path as root;
-                let (key, first, second) = crate::design::decode::occurrence_path::parse_root_path(
+                let path = crate::design::decode::occurrence_path::parse_root_path(
                     bytes.get(start..limit)?,
                 )?;
+                let [first, second] = path.identities;
+                if path.pair_word != 0 {
+                    pair_words.push(Located {
+                        value: path.pair_word,
+                        offset: u64::try_from(start.checked_add(root::PAIR_WORD)?).ok()?,
+                    });
+                }
                 occurrence_guids.push(Located {
-                    value: key.into(),
+                    value: path.key.into(),
                     offset: u64::try_from(start.checked_add(root::ROOT_KEY)?.checked_add(4)?)
                         .ok()?,
                 });

@@ -385,7 +385,9 @@ impl<'a> Reader<'a> {
         })?;
         let frame = self.bytes.get(start..end)?;
         if View::u32_le_at(frame, root_path::COUNT)? == 0 {
-            let (_, _, context) = crate::design::decode::occurrence_path::parse_root_path(frame)?;
+            let root = crate::design::decode::occurrence_path::parse_root_path(frame)
+                .filter(|root| root.pair_word == 0)?;
+            let [_, context] = root.identities;
             return Some((context, Vec::new()));
         }
         let (keys, context) =

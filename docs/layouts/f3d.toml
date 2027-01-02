@@ -36967,9 +36967,16 @@ source = "spec"
 anchor = "A typed root operand path is a 277-byte frame."
 
 [[record.field]]
-name = "zero_tail"
+name = "pair_word"
 offset = 269
-type = "bytes[8]"
+type = "u32"
+source = "spec"
+anchor = "A typed root operand path is a 277-byte frame."
+
+[[record.field]]
+name = "zero_tail"
+offset = 273
+type = "bytes[4]"
 source = "spec"
 anchor = "A typed root operand path is a 277-byte frame."
 

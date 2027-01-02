@@ -11234,7 +11234,8 @@ Parsed by:
 | 113 | 76 | `first_identity` | `bytes[76]` | little | spec | A typed root operand path is a 277-byte frame. |
 | 189 | 76 | `second_identity` | `bytes[76]` | little | spec | A typed root operand path is a 277-byte frame. |
 | 265 | 4 | `constant_two` | `u32` | little | spec | A typed root operand path is a 277-byte frame. |
-| 269 | 8 | `zero_tail` | `bytes[8]` | little | spec | A typed root operand path is a 277-byte frame. |
+| 269 | 4 | `pair_word` | `u32` | little | spec | A typed root operand path is a 277-byte frame. |
+| 273 | 4 | `zero_tail` | `bytes[4]` | little | spec | A typed root operand path is a 277-byte frame. |
 
 ## `assembly_wide_operand_path_identity_locator`
 

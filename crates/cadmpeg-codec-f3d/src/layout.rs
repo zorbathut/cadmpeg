@@ -8614,8 +8614,10 @@ pub(crate) mod assembly_root_operand_path {
     pub(crate) const SECOND_IDENTITY: usize = 189;
     /// Offset of `constant_two` (`u32`, little-endian). Spec §Assembly operands.
     pub(crate) const CONSTANT_TWO: usize = 265;
-    /// Offset of `zero_tail` (`bytes[8]`). Spec §Assembly operands.
-    pub(crate) const ZERO_TAIL: usize = 269;
+    /// Offset of `pair_word` (`u32`, little-endian). Spec §Assembly operands.
+    pub(crate) const PAIR_WORD: usize = 269;
+    /// Offset of `zero_tail` (`bytes[4]`). Spec §Assembly operands.
+    pub(crate) const ZERO_TAIL: usize = 273;
 }
 
 /// Byte offsets for the `assembly_wide_operand_path_identity_locator` record.
