@@ -533,7 +533,7 @@ fn exact_assembly_operand_path_envelope(
                 } else {
                     local_record_reference(bytes, construction_at, typed)?.0 == 0
                 }
-                || (!typed
+                || (layout.separated
                     && bytes.get(locator_at.checked_add(layout.scope_backlink.checked_sub(1)?)?)
                         != Some(&0))
             {

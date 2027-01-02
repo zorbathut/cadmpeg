@@ -669,8 +669,8 @@ A rigid-group member locator has type
 select the frame together. A length that does not match the version is refused.
 The type selects a member locator whatever its per-file class tag.
 In versions 2 and 3, its indexed header is followed by ten zero bytes and a
-construction reference at offset 21. The reference is null or nonzero and local. Version 2 uses a 51-byte typed nonnull reference;
-version 3 uses an eleven-byte nonnull reference. A null reference is one zero byte.
+construction reference at offset 21. The reference is null or nonzero and local. Version 2 uses a 51-byte typed nonnull reference,
+or an eleven-byte one in a stream with plain references; version 3 uses an eleven-byte nonnull reference. A null reference is one zero byte.
 The identity flag immediately follows the reference. Flag 0 stores a rigid
 matrix immediately after the flag; flag 1 omits the matrix. Version 3 stores
 one zero byte after the flag or matrix. Version 2 has no such separator.
@@ -711,7 +711,12 @@ is 259 bytes, with matrix at offset 23, backlink at offset 151, wrapper
 reference at offset 202, discriminator at offset 253 and zero tail at offset
 257. The null-construction identity form is 131 bytes, with backlink at offset
 23, wrapper reference at offset 74, discriminator at offset 125 and zero tail
-at offset 129. Version 5 uses the wide operand-path locator frame: 97 bytes
+at offset 129.
+
+A version-2 locator with plain references has the same fields, and each
+reference is 40 bytes shorter. With a nonnull construction reference the matrix
+form is 189 bytes and the identity form is 61 bytes. With a null construction
+reference they are 179 and 51 bytes. Version 5 uses the wide operand-path locator frame: 97 bytes
 with identity or 225 bytes with a matrix.
 
 A positive-count null-construction member path projects only through a
@@ -724,8 +729,8 @@ Each member locator ends exactly at its first path record. The consecutive
 path records end at the wrapper. The wrapper stores ten zero bytes after
 its indexed header, byte 1 at offset 21, the u32 path-record count at offset
 22, and its first path reference at offset 26. Each path has one reference
-in that run. The wrapper uses 51-byte typed local references for a version-2
-locator and eleven-byte references for versions 3 and 5. Its complete length
+in that run. The wrapper uses the reference width of its locator, which is eleven
+bytes for versions 3 and 5. Its complete length
 is `26 + CW` for path count `C` and reference width `W`. The next indexed
 header starts exactly after the wrapper. Locator indices are distinct and
 member envelopes do not overlap.

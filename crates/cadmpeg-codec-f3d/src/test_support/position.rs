@@ -121,7 +121,7 @@ fn append_locator_paths(
     );
 }
 
-fn push_path_record(bytes: &mut Vec<u8>, record: u32, keys: &[&str], lists: &[&[&str]]) {
+pub(crate) fn push_path_record(bytes: &mut Vec<u8>, record: u32, keys: &[&str], lists: &[&[&str]]) {
     cadmpeg_test_support::bytes::push_lp(bytes, "260");
     bytes.extend_from_slice(&u64::from(record).to_le_bytes());
     bytes.extend_from_slice(&[0; 6]);

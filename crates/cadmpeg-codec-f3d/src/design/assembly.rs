@@ -17,6 +17,10 @@ use cadmpeg_ir::report::loss::LossNote;
 use cadmpeg_ir::scalar::FiniteReal;
 
 use crate::design::components::ComponentInserts;
+use crate::layout::assembly_null_typed_rigid_group_identity_locator as null_identity;
+use crate::layout::assembly_null_typed_rigid_group_matrix_locator as null_matrix;
+use crate::layout::assembly_typed_rigid_group_identity_locator as typed_identity;
+use crate::layout::assembly_typed_rigid_group_matrix_locator as typed_matrix;
 use crate::loss::named_records::NamedRecords;
 use crate::loss::F3dLossCode;
 use cadmpeg_f3d_native::ids::native_stream;
@@ -422,6 +426,8 @@ pub(crate) struct RigidGroupLocatorLayout {
     pub(crate) length: usize,
     pub(crate) typed: bool,
     pub(crate) wide: bool,
+    /// Whether a zero byte stands before the scope backlink.
+    pub(crate) separated: bool,
     pub(crate) construction_reference: usize,
     pub(crate) null_construction: bool,
     pub(crate) identity_flag: usize,
@@ -441,7 +447,7 @@ impl RigidGroupLocatorLayout {
         registered: Option<(&str, u32)>,
         length: usize,
     ) -> Option<Self> {
-        Self::admit(registered, length).filter(|layout| !layout.typed && !layout.wide)
+        Self::admit(registered, length).filter(|layout| layout.separated && !layout.wide)
     }
 
     pub(crate) fn admit_assemble(registered: Option<(&str, u32)>, length: usize) -> Option<Self> {
@@ -449,23 +455,58 @@ impl RigidGroupLocatorLayout {
     }
 
     fn admit_form(registered: Option<(&str, u32)>, length: usize, assemble: bool) -> Option<Self> {
+        let (guid, version) = registered?;
+        if !guid.eq_ignore_ascii_case(OPERAND_PATH_LOCATOR_TYPE_GUID) {
+            return None;
+        }
+        Self::stored_form(version, length, assemble).or_else(|| {
+            [
+                typed_matrix::LEN,
+                typed_identity::LEN,
+                null_matrix::LEN,
+                null_identity::LEN,
+            ]
+            .into_iter()
+            .filter(|_| version == 2)
+            .filter_map(|typed| {
+                Self::stored_form(version, typed, assemble)?.with_plain_references()
+            })
+            .find(|layout| layout.length == length)
+        })
+    }
+
+    /// The layout of a version-2 locator with the same fields and plain references.
+    fn with_plain_references(self) -> Option<Self> {
+        const SHORTER: usize = cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN - 11;
+        let construction = if self.null_construction { 0 } else { SHORTER };
+        let backlink = construction.checked_add(SHORTER)?;
+        let wrapper = backlink.checked_add(SHORTER)?;
+        Some(Self {
+            length: self.length.checked_sub(wrapper)?,
+            typed: false,
+            identity_flag: self.identity_flag.checked_sub(construction)?,
+            transform: match self.transform {
+                Some(transform) => Some(transform.checked_sub(construction)?),
+                None => None,
+            },
+            scope_backlink: self.scope_backlink.checked_sub(construction)?,
+            wrapper_reference: self.wrapper_reference.checked_sub(backlink)?,
+            discriminator: self.discriminator.checked_sub(wrapper)?,
+            zero_tail: self.zero_tail.checked_sub(wrapper)?,
+            ..self
+        })
+    }
+
+    fn stored_form(version: u32, length: usize, assemble: bool) -> Option<Self> {
         use crate::layout::assembly_compact_rigid_group_identity_locator as compact_identity;
         use crate::layout::assembly_compact_rigid_group_locator as compact;
-        use crate::layout::assembly_null_typed_rigid_group_identity_locator as null_identity;
-        use crate::layout::assembly_null_typed_rigid_group_matrix_locator as null_matrix;
         use crate::layout::assembly_operand_path_locator as ordinary;
         use crate::layout::assembly_ordinary_rigid_group_identity_locator as ordinary_identity;
-        use crate::layout::assembly_typed_rigid_group_identity_locator as typed_identity;
-        use crate::layout::assembly_typed_rigid_group_matrix_locator as typed_matrix;
         use crate::layout::assembly_wide_null_identity_87 as wide_null_identity;
         use crate::layout::assembly_wide_null_matrix_locator as wide_null;
         use crate::layout::assembly_wide_operand_path_identity_locator as wide_identity;
         use crate::layout::assembly_wide_operand_path_locator as wide;
         use crate::layout::assembly_wide_operand_path_matrix_locator as wide_matrix;
-        let (guid, version) = registered?;
-        if !guid.eq_ignore_ascii_case(OPERAND_PATH_LOCATOR_TYPE_GUID) {
-            return None;
-        }
         let (
             typed,
             construction_reference,
@@ -602,6 +643,7 @@ impl RigidGroupLocatorLayout {
             length,
             typed,
             wide: version == 5,
+            separated: version != 2,
             null_construction: construction_reference.is_none(),
             construction_reference: construction_reference.unwrap_or(if version == 5 {
                 wide::NONZERO_RECORD_REFERENCE

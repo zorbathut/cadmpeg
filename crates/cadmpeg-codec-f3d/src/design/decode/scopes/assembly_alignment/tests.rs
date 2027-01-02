@@ -26,6 +26,7 @@ use cadmpeg_f3d_native::records::parameters::{DesignParameterOwner, DesignParame
 use cadmpeg_f3d_native::records::sketch_placement::SketchPlacementMatrix;
 use std::collections::HashSet;
 
+mod plain_locators;
 mod typed_tails;
 mod version_five_owners;
 
