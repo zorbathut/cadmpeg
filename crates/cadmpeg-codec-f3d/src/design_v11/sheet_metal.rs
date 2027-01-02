@@ -33,6 +33,7 @@ use cadmpeg_ir::scalar::{
 use cadmpeg_ir::Exactness;
 
 use super::body::{ruled, Source, MM_PER_CM};
+use super::extrude::profile_place;
 use super::records::Records;
 use super::{pattern, read, selections};
 use crate::loss::F3dLossCode;
@@ -314,7 +315,7 @@ fn selection_has_resolved_target<O: MemberOrder>(selection: &Selection<O>) -> bo
 pub(super) fn base_flange(source: &mut Source<'_>) -> FeatureOperation {
     let stored = source.scope.base_flange_operation();
     let group = source.group(DesignOperandRole::PROFILE);
-    let profile = group
+    let mut profile = group
         .and_then(|group| {
             source
                 .read
@@ -328,6 +329,9 @@ pub(super) fn base_flange(source: &mut Source<'_>) -> FeatureOperation {
             })
         })
         .unwrap_or_else(|| source.unread("the profile"));
+    if let Some(group) = group {
+        profile_place::state_group(&mut profile, group, source);
+    }
     if selection_has_sketch_native_pick(&profile) {
         source.unread.push("the regions of the profile selection");
     }
@@ -1243,10 +1247,13 @@ pub(super) fn contour_flange(
         .or(inline.map(|value| value.value))
         .and_then(|value| literal(value.get()));
     let carrier = stored.and_then(|stored| stored.carrier.as_ref());
-    let group_profile = source
-        .group(DesignOperandRole::PROFILE)
+    let group = source.group(DesignOperandRole::PROFILE);
+    let mut group_profile = group
         .and_then(|group| source.read.profile(source.scope, group, None))
         .filter(selection_has_resolved_target);
+    if let (Some(group), Some(profile)) = (group, &mut group_profile) {
+        profile_place::state_group(profile, group, source);
+    }
     if group_profile
         .as_ref()
         .is_some_and(selection_has_sketch_native_pick)
