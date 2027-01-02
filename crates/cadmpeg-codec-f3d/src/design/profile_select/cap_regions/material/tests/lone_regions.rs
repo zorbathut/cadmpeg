@@ -86,15 +86,15 @@ fn alone(states: [&[Block]; 2], operation: DesignExtrudeOperation) -> Option<Alo
 
 /// The middle cell, beside one cell where nothing changes and one that the step
 /// leaves.
-fn middle() -> Option<Alone> {
-    Some(Alone {
+fn middle() -> Alone {
+    Alone {
         regions: vec![["bottom", "first", "second", "top"]
             .map(str::to_owned)
             .into()],
         idle: 1,
         left: 1,
         left_curves: BTreeSet::from(["right".to_owned()]),
-    })
+    }
 }
 
 /// The first cell lies over air. The Cut leaves the last cell, and the middle
@@ -108,7 +108,7 @@ fn a_pocket_shows_its_region_beside_air_without_names() {
     ];
     assert_eq!(
         alone([&before, &after], DesignExtrudeOperation::Cut),
-        middle()
+        Some(middle())
     );
     for operation in [
         DesignExtrudeOperation::NewBody,
@@ -124,7 +124,7 @@ fn a_join_shows_its_region_beside_a_full_one_without_names() {
     let added = block(11, [1.0, 2.0], 0.0, 2.0);
     assert_eq!(
         alone([&[full], &[full, added]], DesignExtrudeOperation::Join),
-        middle()
+        Some(middle())
     );
 }
 
@@ -134,17 +134,17 @@ fn a_join_shows_its_region_beside_a_full_one_without_names() {
 fn a_region_under_an_unread_face_without_a_change_stays_out() {
     let last = block(13, [2.0, 3.0], -1.0, 2.0);
     let full = [block(12, [1.0, 2.0], -1.0, 2.0), last];
-    let pocket = [block(14, [1.0, 2.0], -1.0, 0.0), last];
+    let pocket = [block(11, [1.0, 2.0], -1.0, 0.0), last];
     let states = [unread(&full, UNREAD), unread(&pocket, UNREAD)];
     let cut = through(DesignExtrudeOperation::Cut);
-    assert_eq!(alone_between(states, &cut), middle());
+    assert_eq!(alone_between(states, &cut), Some(middle()));
 }
 
 /// A Cut through the body, a pocket in a part of the region, and a pocket in
 /// each of two regions down to another height.
 #[test]
 fn planes_that_do_not_cover_the_changed_regions_prove_nothing() {
-    let last = block(12, [2.0, 3.0], -1.0, 2.0);
+    let last = block(13, [2.0, 3.0], -1.0, 2.0);
     let cases: [[&[Block]; 2]; 3] = [
         [&[block(10, [1.0, 3.0], -1.0, 2.0)], &[last]],
         [
@@ -155,7 +155,7 @@ fn planes_that_do_not_cover_the_changed_regions_prove_nothing() {
             &[block(10, [0.0, 3.0], -1.0, 2.0)],
             &[
                 block(11, [0.0, 1.0], -1.0, 0.0),
-                block(13, [1.0, 2.0], -1.0, 0.5),
+                block(12, [1.0, 2.0], -1.0, 0.5),
                 last,
             ],
         ],
@@ -182,7 +182,7 @@ fn a_change_off_the_swept_regions_refuses_them() {
             &travel(DesignExtrudeOperation::Cut, sides),
         )
     };
-    assert_eq!(cut(2.0), middle());
+    assert_eq!(cut(2.0), Some(middle()));
     assert_eq!(cut(1.5), None);
 
     let wide = |slot, x, top| Block {
