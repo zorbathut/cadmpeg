@@ -29,8 +29,8 @@ use cadmpeg_f3d_native::records::feature::assembly::{
 };
 use cadmpeg_f3d_native::records::feature::scope::{DesignFeatureKind, DesignParameterScope};
 use cadmpeg_f3d_native::records::feature::scope_layout::{
-    assemble_short_closing_previous_history_offset, assemble_short_closing_slot,
-    OptionalTailReference,
+    assemble_extended_tail, assemble_short_closing_previous_history_offset,
+    assemble_short_closing_slot, OptionalTailReference, TypedTailReferences,
 };
 use cadmpeg_f3d_native::records::identity::Located;
 use cadmpeg_f3d_native::records::parameters::DesignParameterOwner;
@@ -50,8 +50,19 @@ pub(crate) fn registered(scope: &DesignParameterScope, types: &StreamTypes<'_>) 
         && matches!(types.version_of(scope.record_index, TYPE_GUID), Some(3..=5))
 }
 
+/// The bytes of the custom label of `scope`, which move the fields after it.
+fn label_bytes(scope: &DesignParameterScope) -> Option<u64> {
+    let units = scope
+        .label
+        .as_ref()
+        .map_or(0, |label| label.value.encode_utf16().count());
+    u64::try_from(units).ok()?.checked_mul(2)
+}
+
 pub(crate) fn short_closing_slot(scope: &DesignParameterScope) -> Option<OptionalTailReference> {
-    let start = scope.feature_ordinal_offset();
+    let start = scope
+        .feature_ordinal_offset()
+        .checked_add(label_bytes(scope)?)?;
     let tail = usize::try_from(scope.paired_byte_offset().checked_sub(start)?).ok()?;
     let relative = assemble_short_closing_previous_history_offset(tail)?;
     (scope.previous_history_state_id_offset() == start.checked_add(u64_from_index(relative)))
@@ -389,6 +400,20 @@ impl Fields<'_, '_> {
         zeros(&mut self.view, count)
     }
 
+    /// Reads the length-prefixed UTF-16 string `expected`.
+    fn text(&mut self, expected: &str) -> Option<()> {
+        let units = u32::try_from(expected.encode_utf16().count()).ok()?;
+        if self.view.u32_le()? != units {
+            return None;
+        }
+        for unit in expected.encode_utf16() {
+            if self.view.u16_le()? != unit {
+                return None;
+            }
+        }
+        Some(())
+    }
+
     fn reference(&mut self) -> Option<u32> {
         Some(self.located_reference()?.value)
     }
@@ -577,21 +602,19 @@ fn parse_with_layout(
         }
     }
     fields.view.u32_le()?;
-    let name = scope.source_kind_name().encode_utf16().collect::<Vec<_>>();
-    if fields.view.u32_le()? != u32::try_from(name.len()).ok()? {
-        return None;
-    }
-    for unit in &name {
-        if fields.view.u16_le()? != *unit {
-            return None;
-        }
-    }
+    fields.text(scope.source_kind_name())?;
     if u64_from_index(fields.view.position()) != scope.feature_ordinal_offset()
         || fields.view.u32_le()? != scope.feature_ordinal.get()
     {
         return None;
     }
-    fields.zero(8)?;
+    fields.zero(4)?;
+    fields.text(
+        scope
+            .label
+            .as_ref()
+            .map_or("", |label| label.value.as_str()),
+    )?;
     let tail_links = fields.owner_run()?;
     if tail_links.count.value != 0
         && (tail_links.references.len() != 2
@@ -885,29 +908,25 @@ fn alignment_layout_with_layout(
     if scope.reference_count_offset() != start.checked_add(u64_from_index(reference_count))? {
         return None;
     }
-    let tail_length = usize::try_from(
-        scope
-            .paired_byte_offset()
-            .checked_sub(scope.feature_ordinal_offset())?,
-    )
-    .ok()?;
-    let closing = if short_closing_slot(scope).is_some()
-        || matches!(
-            cadmpeg_f3d_native::records::feature::scope_layout::assemble_extended_tail(tail_length),
-            Some((_, true))
-        ) {
-        stride.checked_sub(1)?
+    let tail_start = scope
+        .feature_ordinal_offset()
+        .checked_add(label_bytes(scope)?)?;
+    let tail_length = usize::try_from(scope.paired_byte_offset().checked_sub(tail_start)?).ok()?;
+    let closes = if stride == cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN {
+        TypedTailReferences::of(scope.kind().as_str(), tail_length)?.closing
     } else {
-        0
+        short_closing_slot(scope).is_some()
+            || matches!(assemble_extended_tail(tail_length), Some((_, true)))
     };
+    let closing = if closes { stride.checked_sub(1)? } else { 0 };
     let tail_links = match &alignment.tail_links {
         None => 0,
         Some(run) => {
             let count = usize::try_from(run.count.value).ok()?;
-            let first_link = scope.feature_ordinal_offset().checked_add(16)?;
+            let first_link = tail_start.checked_add(16)?;
             if count == 0
                 || run.references.len() != count
-                || run.count.offset != scope.feature_ordinal_offset().checked_add(12)?
+                || run.count.offset != tail_start.checked_add(12)?
                 || !run
                     .references
                     .iter()
@@ -929,12 +948,9 @@ fn alignment_layout_with_layout(
         Some(reference) => {
             if layout.tail_reference
                 || reference.offset
-                    != scope
-                        .feature_ordinal_offset()
-                        .checked_add(19)?
-                        .checked_add(u64_from_index(
-                            stride.checked_mul(tail_links.checked_add(1)?)?,
-                        ))?
+                    != tail_start.checked_add(19)?.checked_add(u64_from_index(
+                        stride.checked_mul(tail_links.checked_add(1)?)?,
+                    ))?
                 || !is_additional_tail(types, reference.value)
             {
                 return None;
@@ -957,6 +973,7 @@ fn alignment_layout_with_layout(
         .checked_add(layout.extra_span(stride)?)?
         .checked_add(extra_tail)?
         .checked_add(closing)?
+        .checked_add(usize::try_from(label_bytes(scope)?).ok()?)?
         .checked_add(2_usize.checked_mul(scope.source_kind_name().encode_utf16().count())?)?
         .checked_sub(2_usize.checked_mul(ASSEMBLE_NAME_UNITS)?)?;
     if !(span..=span.checked_add(usize::from(!layout.tail_reference && extra_tail == 0))?)

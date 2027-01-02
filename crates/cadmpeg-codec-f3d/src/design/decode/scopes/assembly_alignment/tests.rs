@@ -22,6 +22,8 @@ use cadmpeg_f3d_native::records::parameters::{DesignParameterOwner, DesignParame
 use cadmpeg_f3d_native::records::sketch_placement::SketchPlacementMatrix;
 use std::collections::HashSet;
 
+mod typed_tails;
+
 const STREAM: &str = "f3d:Design/BulkStream.dat";
 const OWNER_GUID: &str = "11111111-2222-4333-8444-555555555555";
 

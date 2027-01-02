@@ -114,7 +114,7 @@ use cadmpeg_f3d_native::records::feature::base_feature::DesignBaseFeatureConstru
 use cadmpeg_f3d_native::records::feature::scope_layout::{
     common_scope_tail_length, fixed_tail_previous_history_offset,
     typed_scope_previous_history_offset, OptionalTailReference, OrdinaryRigidGroupTail,
-    RigidGroupLayout, PASTE_OWNED_TAIL_LENGTH, TYPED_CLOSING_REFERENCE_EXTRA,
+    RigidGroupLayout, TypedTailReferences, PASTE_OWNED_TAIL_LENGTH, TYPED_CLOSING_REFERENCE_EXTRA,
 };
 use cadmpeg_f3d_native::records::feature::{
     assembly, coil, direct_face, scope, scope::DesignParameterScope,
@@ -2514,9 +2514,8 @@ pub(super) const FIXED_TAIL_SECOND_REFERENCE: usize = 30;
 enum ScopeTailForm {
     Fixed,
     Named,
-    /// The 76-byte fixed tail with its three references in the typed spelling.
-    TypedFixed,
-    TypedExtended,
+    /// A tail with its references in the typed spelling.
+    Typed(TypedTailReferences),
 }
 
 fn unparsed_rigid_group_frame(
@@ -2714,7 +2713,15 @@ pub(in crate::design::decode) fn item_tail_flags(
         .map(|tail| tail.state)
     };
     let at = match form {
-        ItemForm::Unslotted => typed_scope_tail(bytes, kind_end, paired_at, false, label)
+        ItemForm::Unslotted => [false, true]
+            .into_iter()
+            .find_map(|closing| {
+                let form = TypedTailReferences {
+                    closing,
+                    ..TypedTailReferences::default()
+                };
+                typed_scope_tail(bytes, kind_end, paired_at, form, None, label)
+            })
             .or_else(|| unslotted_scope_tail(tail, label)),
         ItemForm::Slotted => plain(const { crate::layout::unslotted_item_tail::LEN + 1 }),
         ItemForm::Marked => plain(named_tail::LEN),
@@ -2766,50 +2773,65 @@ fn paste_owned_scope_tail(tail: &[u8]) -> Option<TailStateAt> {
     unslotted_scope_tail(&[tail.get(..CLOSING)?, &[0; 2]].concat(), 0)
 }
 
-/// The timeline state offsets of a typed-reference tail in the 196-byte form,
-/// or the Assemble form with one more typed reference. A typed reference can
-/// stand in the null reference slot that ends either form.
+/// The timeline state offsets of the typed-reference tail of the record
+/// `scope`, which stores the references `form` beside those of the 196-byte
+/// form. In a tail with associated references, the first of them and the
+/// closing one name the record.
 fn typed_scope_tail(
     bytes: &[u8],
     kind_end: usize,
     paired_at: usize,
-    extended: bool,
+    form: TypedTailReferences,
+    scope: Option<u32>,
     label_units: usize,
 ) -> Option<TailStateAt> {
     use cadmpeg_f3d_native::bytes::typed_local_reference_target as target;
     let tail = bytes.get(kind_end..paired_at)?;
     let label = label_units.checked_mul(2)?;
-    let first = typed_tail::FIRST_REFERENCE.checked_add(label)?;
-    let shift = label.checked_add(
-        usize::from(extended).checked_mul(cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN)?,
+    if tail.len().checked_sub(label) != form.tail_length() {
+        return None;
+    }
+    let count_at = typed_tail::ZERO_COUNT.checked_add(label)?;
+    let first_associated = count_at.checked_add(4)?;
+    let state_bytes = first_associated.checked_add(
+        form.associated
+            .checked_mul(cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN)?,
     )?;
-    let state_bytes = typed_tail::STATE_BYTES.checked_add(label)?;
-    let counts = if label_units == 0 {
-        tail.get(typed_tail::ZERO_WORD..typed_tail::STATE_BYTES)? == [0; 12]
+    let first =
+        state_bytes.checked_add(const { typed_tail::FIRST_REFERENCE - typed_tail::STATE_BYTES })?;
+    let shift = label.checked_add(form.leading_length()?)?;
+    let labeled = if label_units == 0 {
+        tail.get(typed_tail::ZERO_WORD..typed_tail::ZERO_COUNT)? == [0; 8]
     } else {
-        let zero_count = typed_tail::ZERO_COUNT.checked_add(label)?;
-        tail_label(tail, 0)?.1 == zero_count && tail.get(zero_count..state_bytes)? == [0; 4]
+        tail_label(tail, 0)?.1 == count_at
     };
+    let counts = usize::try_from(View::u32_le_at(tail, count_at)?).ok()? == form.associated
+        && (first_associated..state_bytes)
+            .step_by(cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN)
+            .all(|at| target(tail, at).is_some_and(|record| record != 0));
     let state = tail.get(state_bytes..first)?;
     let no_result_at = typed_tail::NO_RESULT_FLAG.checked_add(shift)?;
     let no_result = *tail.get(no_result_at)?;
     let rolled_back = *tail.get(typed_tail::ROLLED_BACK_FLAG.checked_add(shift)?)?;
     let closing = typed_tail::THIRD_ZERO_RUN_2.checked_add(shift)?;
-    let base_len = typed_tail::LEN.checked_add(shift)?;
-    let closed = if tail.len() == base_len {
-        tail.get(closing..)? == [0; 2]
+    let closed = if form.closing {
+        target(tail, closing).is_some() && tail.last() == Some(&0)
     } else {
-        tail.len() == base_len.checked_add(TYPED_CLOSING_REFERENCE_EXTRA)?
-            && target(tail, closing).is_some()
-            && tail.last() == Some(&0)
+        tail.get(closing..)? == [0; 2]
     };
+    let names_scope = form.associated == 0
+        || scope.is_some()
+            && target(tail, first_associated) == scope
+            && target(tail, closing) == scope;
     (closed
+        && labeled
         && counts
+        && names_scope
         && no_result <= 1
         && rolled_back <= 1
         && (no_result == 1 || state == [0; 3])
         && target(tail, first).is_some()
-        && (!extended
+        && (!form.slot
             || target(
                 tail,
                 typed_tail::PREVIOUS_HISTORY_STATE_ID.checked_add(label)?,
@@ -2823,8 +2845,12 @@ fn typed_scope_tail(
     })
 }
 
-const SCOPE_NAME_SCAN_LEN: usize =
-    typed_tail::LEN + cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN + 2 * 256 + 4 + 2 * 256;
+const SCOPE_NAME_SCAN_LEN: usize = typed_tail::LEN
+    + 2 * cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN
+    + TYPED_CLOSING_REFERENCE_EXTRA
+    + 2 * 256
+    + 4
+    + 2 * 256;
 
 #[cfg(test)]
 pub(crate) fn parse_parameter_scope(
@@ -3016,22 +3042,24 @@ fn parse_registered_parameter_scope(
             else {
                 continue;
             };
-            if kind != "Canvas"
-                && typed_scope_previous_history_offset(kind, unlabeled_length).is_some()
-            {
-                let extended = unlabeled_length
-                    == const {
-                        typed_tail::LEN + cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN
-                    };
-                let form = if extended {
-                    ScopeTailForm::TypedExtended
-                } else {
-                    ScopeTailForm::TypedFixed
-                };
-                if typed_scope_tail(bytes, kind_end, paired_at, extended, label_units).is_some()
-                    && fixed_candidate
-                        .replace((at, kind_end, tail_length, form, label_units))
-                        .is_some()
+            let typed_form = TypedTailReferences::of(kind, unlabeled_length)
+                .filter(|_| kind != "Canvas")
+                .filter(|form| {
+                    typed_scope_tail(
+                        bytes,
+                        kind_end,
+                        paired_at,
+                        *form,
+                        Some(record_index),
+                        label_units,
+                    )
+                    .is_some()
+                });
+            if let Some(form) = typed_form {
+                let form = ScopeTailForm::Typed(form);
+                if fixed_candidate
+                    .replace((at, kind_end, tail_length, form, label_units))
+                    .is_some()
                 {
                     fixed_ambiguous = true;
                 }
@@ -3112,10 +3140,7 @@ fn parse_registered_parameter_scope(
         };
         let typed_canvas =
             kind == scope::DesignFeatureKind::Canvas && tail_length == typed_canvas_tail::LEN;
-        let typed_references = matches!(
-            tail_form,
-            ScopeTailForm::TypedFixed | ScopeTailForm::TypedExtended
-        ) || typed_canvas;
+        let typed_references = matches!(tail_form, ScopeTailForm::Typed(_)) || typed_canvas;
         let stride = local_reference_len(typed_references);
         let mut reference_table = None;
         for count_at in table_start..reference_table_end {
@@ -3220,13 +3245,11 @@ fn parse_registered_parameter_scope(
         let previous_history_state_id_offset = companion_history
             .or_else(|| match tail_form {
                 ScopeTailForm::Named => named.as_ref().map(|named| named.previous_history_state_id),
-                ScopeTailForm::TypedFixed | ScopeTailForm::TypedExtended => {
-                    typed_scope_previous_history_offset(
-                        kind.as_str(),
-                        tail_length.checked_sub(label_bytes)?,
-                    )?
-                    .checked_add(label_bytes)
-                }
+                ScopeTailForm::Typed(_) => typed_scope_previous_history_offset(
+                    kind.as_str(),
+                    tail_length.checked_sub(label_bytes)?,
+                )?
+                .checked_add(label_bytes),
                 ScopeTailForm::Fixed
                     if kind == scope::DesignFeatureKind::AsBuilt
                         && reference_members.is_empty() =>
@@ -3243,11 +3266,12 @@ fn parse_registered_parameter_scope(
         let tail_flags = match tail_form {
             _ if companion_history.is_some() => None,
             ScopeTailForm::Named => named.as_ref().map(|named| named.state),
-            ScopeTailForm::TypedFixed | ScopeTailForm::TypedExtended => typed_scope_tail(
+            ScopeTailForm::Typed(form) => typed_scope_tail(
                 bytes,
                 kind_end,
                 paired_at,
-                tail_form == ScopeTailForm::TypedExtended,
+                form,
+                Some(record_index),
                 label_units,
             ),
             ScopeTailForm::Fixed

@@ -100,7 +100,8 @@ reference selects a version-3, version-4, or version-5 record of type GUID
 scopes. A length-prefixed UTF-16 GUID with 36 code units and three zero bytes
 precede the counted scope-reference table. The table contains `R` nonnull
 references. The four alignment-owner targets occur in this table. The current history word, the length-prefixed UTF-16 stored feature-family name, and
-feature ordinal follow the table. The tail contains eight zero bytes, a u32
+feature ordinal follow the table. The tail contains four zero bytes, a
+length-prefixed UTF-16 custom label, which is empty when its u32 count is zero, a u32
 associated-reference count `A`, `A` nonnull references, the three state bytes of
 the feature item tail, each `0` or `1`, a
 nonnull reference, an optional zero separator of length `S` (`0` or `1`), the
@@ -124,7 +125,9 @@ tail with `A = 1` and an added reference. The zero byte at tail offset 52 tells
 it from the 109-byte tail with `A = 2`, an added reference and `C = 0`, which
 stores the added reference at that offset. With `A = 2`, `S = 0` and `C = 1`, the
 tail is 108 bytes, and the previous history word is at tail offset 52; what
-selects `S = 0` is open (DR-1042). With `A = 2`, `C = 1` and the added
+selects `S = 0` is open (DR-1042). With typed references, `A = 2`, `S = 0` and
+`C = 1`, the tail is 348 bytes, and the previous history word is at tail offset
+172. With `A = 2`, `C = 1`, plain references and the added
 reference of the extended tail below, the tail is 119 bytes, and the previous
 history word is at tail offset 63. The 108-, 109- and 119-byte tails store no
 byte `1` before the two flag bytes. A tail is read only when exactly one of
@@ -135,8 +138,10 @@ reference and reports `assembly.tail-slot-unverified`. The paired indexed
 header closes the scope with the same record identity. The span from primary to paired header is
 `190 + (R + 12 + A) * W + 128 * M + 4 * E + S + (W - 1) * C`, where `M` is the
 number of explicit connector matrices. The span formulas of this section count
-a stored feature-family name of eight UTF-16 code units. A name of `n` code
-units adds `2 * (n - 8)` bytes to the span. Owner references select alignment lanes
+a stored feature-family name of eight UTF-16 code units and an empty custom
+label. A name of `n` code units adds `2 * (n - 8)` bytes to the span. A custom
+label of `L` code units adds `2 * L` bytes to the span and to each tail offset
+after it. Owner references select alignment lanes
 independently of owner ordinals and owner count. Locator type GUID
 `2E3AC990-483D-4A55-8662-C064B976A957` and its registered version select the
 locator envelope. Its counted wrapper joins consecutive version-4 occurrence

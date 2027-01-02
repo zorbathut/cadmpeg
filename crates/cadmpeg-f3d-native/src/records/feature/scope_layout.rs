@@ -110,18 +110,58 @@ pub fn named_reciprocal_hole_previous_history_offset(
 
 pub const TYPED_CLOSING_REFERENCE_EXTRA: usize = crate::bytes::TYPED_LOCAL_REFERENCE_LEN - 1;
 
-pub fn typed_scope_previous_history_offset(kind: &str, tail_length: usize) -> Option<usize> {
-    const BASE_FEATURE_LEN: usize = typed_tail::LEN + TYPED_CLOSING_REFERENCE_EXTRA;
-    const ASSEMBLE_LEN: usize = typed_tail::LEN + crate::bytes::TYPED_LOCAL_REFERENCE_LEN;
-    const ASSEMBLE_OFFSET: usize =
-        typed_tail::PREVIOUS_HISTORY_STATE_ID + crate::bytes::TYPED_LOCAL_REFERENCE_LEN;
-    if tail_length == typed_tail::LEN || kind == "Base Feature" && tail_length == BASE_FEATURE_LEN {
-        Some(typed_tail::PREVIOUS_HISTORY_STATE_ID)
-    } else if kind == "Assemble" && tail_length == ASSEMBLE_LEN {
-        Some(ASSEMBLE_OFFSET)
-    } else {
-        None
+/// The references that an unlabeled typed-reference tail stores beside those of
+/// its 196-byte form.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TypedTailReferences {
+    /// The associated references, before the state bytes.
+    pub associated: usize,
+    /// Whether a reference stands after the tracked-results table.
+    pub slot: bool,
+    /// Whether a reference stands in the closing slot.
+    pub closing: bool,
+}
+
+impl TypedTailReferences {
+    pub fn of(kind: &str, tail_length: usize) -> Option<Self> {
+        let forms: &[(usize, bool, bool)] = match kind {
+            "Assemble" => &[(0, false, false), (0, true, false), (2, false, true)],
+            "Combine" => &[(0, false, false), (1, false, true)],
+            "Base Feature" => &[(0, false, false), (0, false, true)],
+            _ => &[(0, false, false)],
+        };
+        forms
+            .iter()
+            .map(|&(associated, slot, closing)| Self {
+                associated,
+                slot,
+                closing,
+            })
+            .find(|form| form.tail_length() == Some(tail_length))
     }
+
+    /// The length of the references before the preceding history-state identity.
+    pub fn leading_length(self) -> Option<usize> {
+        self.associated
+            .checked_add(usize::from(self.slot))?
+            .checked_mul(crate::bytes::TYPED_LOCAL_REFERENCE_LEN)
+    }
+
+    pub fn tail_length(self) -> Option<usize> {
+        let closing = if self.closing {
+            TYPED_CLOSING_REFERENCE_EXTRA
+        } else {
+            0
+        };
+        typed_tail::LEN
+            .checked_add(self.leading_length()?)?
+            .checked_add(closing)
+    }
+}
+
+pub fn typed_scope_previous_history_offset(kind: &str, tail_length: usize) -> Option<usize> {
+    typed_tail::PREVIOUS_HISTORY_STATE_ID
+        .checked_add(TypedTailReferences::of(kind, tail_length)?.leading_length()?)
 }
 
 pub fn fixed_tail_previous_history_offset(
