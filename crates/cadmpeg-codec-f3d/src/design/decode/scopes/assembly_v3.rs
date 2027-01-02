@@ -231,14 +231,34 @@ pub(crate) fn relation_only(
         && (version(scope, types) == Some(3) || !legacy_five)
 }
 
+/// The LP-UTF16 GUID that follows the identity byte or the matrix of a connector.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameGuid {
+    Absent,
+    Empty,
+    Stored,
+}
+
+impl FrameGuid {
+    const fn len(self) -> usize {
+        match self {
+            Self::Absent => 0,
+            Self::Empty => 4,
+            Self::Stored => 76,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct VersionLayout {
     joint_versions: &'static [u32],
     prologue_zeros: usize,
     frame_zeros: usize,
     reference_width: Option<usize>,
-    frame_guid: bool,
+    frame_guid: FrameGuid,
     angle_zeros: usize,
+    /// Whether the references to the X-offset and the Y-offset owner are null.
+    null_offsets: bool,
     tail_reference: bool,
     tail_marker: bool,
 }
@@ -254,8 +274,9 @@ impl VersionLayout {
                 prologue_zeros: 0,
                 frame_zeros: 0,
                 reference_width: None,
-                frame_guid: false,
+                frame_guid: FrameGuid::Absent,
                 angle_zeros: 0,
+                null_offsets: false,
                 tail_reference: false,
                 tail_marker: false,
             },
@@ -264,12 +285,18 @@ impl VersionLayout {
                 prologue_zeros: four::PROLOGUE_ZEROS_VALUE.len(),
                 frame_zeros: four_connector::ZEROS_VALUE.len(),
                 reference_width: Some(11),
-                frame_guid: scope.frame_length() == u64_from_index(four_guid::LEN)
+                frame_guid: if scope.frame_length() == u64_from_index(four_guid::LEN)
                     && Some(scope.reference_count_offset())
                         == scope
                             .byte_offset()
-                            .checked_add(u64_from_index(four_guid::REFERENCE_COUNT)),
+                            .checked_add(u64_from_index(four_guid::REFERENCE_COUNT))
+                {
+                    FrameGuid::Stored
+                } else {
+                    FrameGuid::Absent
+                },
                 angle_zeros: 0,
+                null_offsets: false,
                 tail_reference: true,
                 tail_marker: true,
             },
@@ -278,8 +305,9 @@ impl VersionLayout {
                 prologue_zeros: five::ZERO_RUN_26_VALUE.len().checked_sub(2)?,
                 frame_zeros: five::FIRST_FRAME_ZEROS_VALUE.len(),
                 reference_width: Some(11),
-                frame_guid: true,
+                frame_guid: FrameGuid::Stored,
                 angle_zeros: five::ANGLE_ZEROS_VALUE.len(),
+                null_offsets: false,
                 tail_reference: true,
                 tail_marker: true,
             },
@@ -294,25 +322,45 @@ impl VersionLayout {
         read: impl Fn(Self) -> Option<T>,
     ) -> Option<T> {
         let layout = Self::for_scope(scope, types)?;
-        read(layout).or_else(|| {
-            (version(scope, types) == Some(4) && !layout.frame_guid)
-                .then_some(Self {
-                    frame_zeros:
-                        crate::layout::assembly_version_four_short_connector_prefix::ZEROS_VALUE
-                            .len(),
-                    ..layout
-                })
-                .and_then(read)
-        })
+        read(layout).or_else(|| layout.variants(version(scope, types)?).find_map(read))
+    }
+
+    /// The other layouts of a scope of type `version`.
+    fn variants(self, version: u32) -> impl Iterator<Item = Self> {
+        let short_connector =
+            (version == 4 && self.frame_guid == FrameGuid::Absent).then_some(Self {
+                frame_zeros:
+                    crate::layout::assembly_version_four_short_connector_prefix::ZEROS_VALUE.len(),
+                ..self
+            });
+        let five = [
+            (FrameGuid::Stored, true),
+            (FrameGuid::Empty, false),
+            (FrameGuid::Empty, true),
+        ]
+        .into_iter()
+        .filter(move |_| version == 5)
+        .map(move |(frame_guid, null_offsets)| Self {
+            frame_guid,
+            null_offsets,
+            ..self
+        });
+        short_connector.into_iter().chain(five)
+    }
+
+    /// The length of the references to the angle and the offset owners.
+    fn owners_len(self, stride: usize) -> Option<usize> {
+        if self.null_offsets {
+            2_usize.checked_mul(stride)?.checked_add(2)
+        } else {
+            4_usize.checked_mul(stride)
+        }
     }
 
     fn extra_span(self, stride: usize) -> Option<usize> {
         self.prologue_zeros
             .checked_add(
-                2_usize.checked_mul(
-                    self.frame_zeros
-                        .checked_add(usize::from(self.frame_guid).checked_mul(76)?)?,
-                )?,
+                2_usize.checked_mul(self.frame_zeros.checked_add(self.frame_guid.len())?)?,
             )?
             .checked_add(self.angle_zeros)?
             .checked_add(usize::from(self.tail_reference).checked_mul(stride)?)?
@@ -346,7 +394,9 @@ pub(crate) fn joint_binds_after_merge(
 
 pub(crate) struct ScopeGrammar {
     pub(crate) frames: [DesignAssemblyOperandFrame; 2],
-    pub(crate) owners: [u32; 4],
+    /// The owners of the angle and of the Z, X and Y offsets. The X and the Y
+    /// offset have no owner where the scope stores none.
+    pub(crate) owners: [Option<u32>; 4],
     additional_owners: DesignAssemblyOwnerRun,
     additional_tail_reference: Option<Located<u32>>,
     tail_links: Option<DesignAssemblyOwnerRun>,
@@ -490,8 +540,10 @@ impl Fields<'_, '_> {
             1 => (SketchPlacementMatrix::IDENTITY, flag_at),
             _ => return None,
         };
-        if self.layout.frame_guid {
-            self.guid()?;
+        match self.layout.frame_guid {
+            FrameGuid::Absent => {}
+            FrameGuid::Empty => self.zero(FrameGuid::Empty.len())?,
+            FrameGuid::Stored => self.guid()?,
         }
         Some(DesignAssemblyOperandFrame {
             reference_record_index,
@@ -558,12 +610,14 @@ fn parse_with_layout(
     fields.zero(4)?;
     let angle = fields.reference()?;
     fields.zero(layout.angle_zeros)?;
-    let owners = [
-        angle,
-        fields.reference()?,
-        fields.reference()?,
-        fields.reference()?,
-    ];
+    let along_z = fields.reference()?;
+    let [along_x, along_y] = if layout.null_offsets {
+        fields.zero(2)?;
+        [None, None]
+    } else {
+        [Some(fields.reference()?), Some(fields.reference()?)]
+    };
+    let owners = [Some(angle), Some(along_z), along_x, along_y];
     fields.zero(2)?;
     let additional_owners = fields.owner_run()?;
     if fields.view.u32_le()? != 2 {
@@ -714,22 +768,20 @@ pub(super) fn alignment(
     types: &StreamTypes<'_>,
     grammar: &ScopeGrammar,
 ) -> Option<DesignAssemblyAlignment> {
-    let mut lanes = Vec::new();
-    for index in [
-        grammar.owners[0],
-        grammar.owners[2],
-        grammar.owners[3],
-        grammar.owners[1],
-    ] {
-        lanes.push(scope.sole_owner_at(index, owners)?);
-    }
-    let alignment_owners = lanes
-        .iter()
-        .map(|owner| Located {
+    let [angle, along_z, along_x, along_y] = grammar.owners;
+    let mut alignment_owners = Vec::new();
+    let mut lane = |owner: Option<u32>| {
+        let Some(index) = owner else {
+            return Some(0.0);
+        };
+        let owner = scope.sole_owner_at(index, owners)?;
+        alignment_owners.push(Located {
             value: owner.record_index(),
             offset: owner.evaluated_value_offset(),
-        })
-        .collect::<Vec<_>>();
+        });
+        Some(owner.evaluated_value().get())
+    };
+    let values = [lane(angle)?, lane(along_x)?, lane(along_y)?, lane(along_z)?];
     let paths = exact_assembly_operand_paths(bytes, records, scope, types, Some(grammar));
     let paths_place_occurrences = paths.as_ref().is_some_and(|paths| {
         fixed_layout_reads(
@@ -758,26 +810,18 @@ pub(super) fn alignment(
     };
     let additional_owner_run =
         (grammar.additional_owners.count.value != 0).then(|| grammar.additional_owners.clone());
-    DesignAssemblyAlignment::try_new(
-        lanes[0].evaluated_value().get(),
-        [
-            lanes[1].evaluated_value().get(),
-            lanes[2].evaluated_value().get(),
-            lanes[3].evaluated_value().get(),
-        ],
-        alignment_owners,
-        Some(form),
-    )
-    .map(|alignment| {
-        let mut alignment = alignment.with_frame_sense(Some(grammar.facing));
-        alignment.additional_owner_run = additional_owner_run;
-        alignment.additional_tail_reference = grammar.additional_tail_reference;
-        alignment.tail_links.clone_from(&grammar.tail_links);
-        alignment.paths_place_occurrences = paths_place_occurrences;
-        alignment
-    })
-    .ok()
-    .filter(|alignment| valid_alignment(scope, alignment, types, owners))
+    let [angle, x, y, z] = values;
+    DesignAssemblyAlignment::try_new(angle, [x, y, z], alignment_owners, Some(form))
+        .map(|alignment| {
+            let mut alignment = alignment.with_frame_sense(Some(grammar.facing));
+            alignment.additional_owner_run = additional_owner_run;
+            alignment.additional_tail_reference = grammar.additional_tail_reference;
+            alignment.tail_links.clone_from(&grammar.tail_links);
+            alignment.paths_place_occurrences = paths_place_occurrences;
+            alignment
+        })
+        .ok()
+        .filter(|alignment| valid_alignment(scope, alignment, types, owners))
 }
 
 pub(crate) fn alignment_layout(
@@ -797,6 +841,10 @@ fn alignment_layout_with_layout(
     layout: VersionLayout,
 ) -> Option<([usize; 2], usize)> {
     if !registered(scope, types) || alignment.frame_sense.is_none() {
+        return None;
+    }
+    let owners = if layout.null_offsets { 2 } else { 4 };
+    if alignment.owners.len() != owners {
         return None;
     }
     let frames = alignment.operand_frames()?;
@@ -857,16 +905,14 @@ fn alignment_layout_with_layout(
         } else {
             return None;
         }
-        if layout.frame_guid {
-            at = at.checked_add(76)?;
-        }
+        at = at.checked_add(layout.frame_guid.len())?;
         if !types.contains_key(u64::from(frame.reference_record_index)) {
             return None;
         }
     }
     let unextended_locator = at
         .checked_add(14_usize.checked_add(layout.angle_zeros)?)?
-        .checked_add(4_usize.checked_mul(stride)?)?;
+        .checked_add(layout.owners_len(stride)?)?;
     let count_at = unextended_locator.checked_sub(8)?;
     let additional = match &alignment.additional_owner_run {
         None => 0,
@@ -959,11 +1005,12 @@ fn alignment_layout_with_layout(
         }
     };
     let span = 190_usize
+        .checked_add(layout.owners_len(stride)?)?
         .checked_add(
             scope
                 .reference_members()
                 .len()
-                .checked_add(12)?
+                .checked_add(8)?
                 .checked_add(additional)?
                 .checked_add(tail_links)?
                 .checked_mul(stride)?,
@@ -994,8 +1041,10 @@ pub(crate) fn valid_alignment(
         .additional_owner_run
         .as_ref()
         .map_or(0, |run| run.references.len());
+    let offsets_null = version_five(scope, types) && alignment.owners.len() == 2;
     if (additional != 0 || version_five(scope, types))
-        && Some(scope.owners_among(owners).count()) != 4_usize.checked_add(additional)
+        && Some(scope.owners_among(owners).count())
+            != alignment.owners.len().checked_add(additional)
     {
         return false;
     }
@@ -1013,7 +1062,7 @@ pub(crate) fn valid_alignment(
                         .sole_owner_at(reference.value, owners)
                         .is_some_and(|owner| {
                             usize::try_from(owner.local_ordinal()).ok()
-                                == 4_usize.checked_add(ordinal)
+                                == alignment.owners.len().checked_add(ordinal)
                         })
             })
     }) {
@@ -1041,13 +1090,14 @@ pub(crate) fn valid_alignment(
     }) {
         return false;
     }
-    let scalars = [
-        alignment.angle(),
-        alignment.offset()[0],
-        alignment.offset()[1],
-        alignment.offset()[2],
-    ];
-    if alignment.owners.len() != 4
+    let [x, y, z] = alignment.offset();
+    let scalars = if offsets_null {
+        vec![alignment.angle(), z]
+    } else {
+        vec![alignment.angle(), x, y, z]
+    };
+    if alignment.owners.len() != scalars.len()
+        || offsets_null && (x != 0.0 || y != 0.0)
         || !alignment.owners.iter().zip(scalars).all(|(lane, value)| {
             scope.names_record(lane.value)
                 && scope

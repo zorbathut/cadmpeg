@@ -221,11 +221,16 @@ follows them directly. The meaning of `0` in place of that byte is open
 (DR-249). Version 5 uses eleven-byte plain local references. Its span is
 `377 + (R + K + 12 + A) * 11 + 128 * M + 4 * E + 10 * C`. The four explicit owner references
 select angle, Z, X, and Y lanes.
+The references to the X and the Y lanes can both be null. Each is then one zero
+byte, and the span is 20 bytes shorter. The scope has the two alignment owners
+angle and Z, its additional owners start at local ordinal two, and the X and the
+Y offset are zero. The LP-UTF16 GUIDs of both connectors can be empty. Each is
+then the u32 zero, and the span is 144 bytes shorter.
 An additional-owner run follows the four explicit alignment references.
 It stores two zero bytes, a u32 count `K`, and `K` nonnull plain local
 references. These references name the scope's additional parameter owners
-in local-ordinal order, starting at ordinal four. Their targets also occur
-in the scope reference table. Each additional reference follows the count
+in local-ordinal order. With four alignment owners they start at ordinal four.
+Their targets also occur in the scope reference table. Each additional reference follows the count
 or the preceding reference without padding. The four alignment owners
 remain separate from this run.
 Additional owners carry rotation and translation limits and rest values,

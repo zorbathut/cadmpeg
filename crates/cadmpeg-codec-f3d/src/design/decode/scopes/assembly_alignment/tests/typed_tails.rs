@@ -3,23 +3,15 @@
 //! references: a custom label, associated references and the closing reference.
 
 use super::{
-    assembly_v3, lp_utf16, parameter_owner_wire, typed_local_reference, CONNECTORS, JOINT,
-    LOCATORS, OWNER_GUID, SCOPE, TAIL,
+    assembly_v3, decoded_scopes, lp_utf16, typed_local_reference, CONNECTORS, JOINT, LOCATORS,
+    OWNER_GUID, SCOPE, TAIL,
 };
 use crate::design::decode::joint_motion::JOINT_TYPE_GUID;
-use crate::design::decode::scopes::parameter_scope::{
-    decode_parameter_scopes, ParameterScopeSources,
-};
-use crate::design::test_support::{parse_scope_record, segment_type};
+use crate::design::test_support::parse_scope_record;
 use crate::test_support::indexed_header;
-use crate::test_support::manifest_fixture::write_synthetic_manifests;
-use crate::test_support::zip_fixture::with_scan;
 use cadmpeg_f3d_native::records::feature::assembly::DesignJointFrameSense;
 use cadmpeg_f3d_native::records::feature::scope::{DesignFeatureKind, DesignParameterScope};
-use cadmpeg_f3d_native::records::parameters::{DesignParameterOwner, DesignParameterOwnerWire};
-use std::io::{Cursor, Write};
 
-const ENTRY: &str = "FusionAssetName[Active]/Design1/BulkStream.dat";
 const OWNERS: [u32; 4] = [10, 13, 16, 19];
 const PRECEDING_STATE: u32 = 6;
 
@@ -111,58 +103,17 @@ fn assemble(tail: &Tail) -> Vec<u8> {
     bytes
 }
 
-/// The scopes that a decode of an archive with the one stream `bytes` gives.
 fn decoded(bytes: &[u8]) -> Vec<DesignParameterScope> {
-    let stored = cadmpeg_container::member_options(zip::CompressionMethod::Stored);
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    write_synthetic_manifests(&mut zip, stored);
-    zip.start_file(ENTRY, stored).unwrap();
-    zip.write_all(bytes).unwrap();
-    let archive = zip.finish().unwrap().into_inner();
-    let records = |records: &[u32]| records.iter().copied().map(u64::from).collect::<Vec<_>>();
     let others = [&CONNECTORS[..], &LOCATORS, &OWNERS, &[TAIL]].concat();
-    let types = [
-        (assembly_v3::TYPE_GUID, 3, records(&[SCOPE])),
-        (JOINT_TYPE_GUID, 4, records(&[JOINT])),
-        (OWNER_GUID, 1, records(&others)),
-    ]
-    .into_iter()
-    .zip(0_u64..)
-    .map(|((guid, version, entities), at)| {
-        segment_type(
-            format!("f3d:FusionAssetName[Active]/Design1/MetaStream.dat:design-type#{at}"),
-            at,
-            guid,
-            version,
-            entities,
-        )
-    })
-    .collect::<Vec<_>>();
-    let owners = (0_u32..)
-        .zip(OWNERS)
-        .map(|(local_ordinal, record)| {
-            DesignParameterOwner::try_from(DesignParameterOwnerWire {
-                local_ordinal,
-                evaluated_value: cadmpeg_ir::scalar::FiniteReal::new(
-                    f64::from(local_ordinal) + 0.5,
-                )
-                .unwrap(),
-                ..parameter_owner_wire(&format!("f3d:{ENTRY}"), SCOPE, record)
-            })
-            .unwrap()
-        })
-        .collect::<Vec<_>>();
-    with_scan(&archive, |scan| {
-        let ctx = cadmpeg_core::decode::test_support::service_decode_context();
-        let sources = ParameterScopeSources {
-            types: &types,
-            parameter_owners: &owners,
-            ..Default::default()
-        };
-        decode_parameter_scopes(&ctx, scan, &sources)
-            .unwrap()
-            .scopes
-    })
+    decoded_scopes(
+        bytes,
+        &[
+            (assembly_v3::TYPE_GUID, 3, &[SCOPE]),
+            (JOINT_TYPE_GUID, 4, &[JOINT]),
+            (OWNER_GUID, 1, &others),
+        ],
+        &OWNERS,
+    )
 }
 
 #[test]

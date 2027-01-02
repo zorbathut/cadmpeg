@@ -4,11 +4,15 @@
 
 use super::super::assembly_v3;
 use super::super::axial_assembly::bind_joint_origin_frames_from_assemblies;
-use super::super::parameter_scope::parse_parameter_scope_with_type_guid;
+use super::super::parameter_scope::{
+    decode_parameter_scopes, parse_parameter_scope_with_type_guid, ParameterScopeSources,
+};
 use super::{exact_assembly_alignment_with_types, read_owner_run};
 use crate::design::decode::joint_motion::JOINT_TYPE_GUID;
 use crate::design::decode::meta::StreamTypes;
-use crate::design::test_support::{indexed_record_offsets_for_test, parameter_owner_wire};
+use crate::design::test_support::{
+    indexed_record_offsets_for_test, parameter_owner_wire, segment_type,
+};
 use crate::loss::F3dLossCode;
 use crate::test_support::{
     indexed_header, lp_utf16, push_reference_u64, translation, typed_local_reference,
@@ -23,6 +27,7 @@ use cadmpeg_f3d_native::records::sketch_placement::SketchPlacementMatrix;
 use std::collections::HashSet;
 
 mod typed_tails;
+mod version_five_owners;
 
 const STREAM: &str = "f3d:Design/BulkStream.dat";
 const OWNER_GUID: &str = "11111111-2222-4333-8444-555555555555";
@@ -57,6 +62,62 @@ const TAIL: u32 = 74;
 const HEIGHT: f64 = 7.3;
 const ADDITIONAL_TAIL: u32 = 75;
 const ADDITIONAL_TAIL_TYPE_GUID: &str = "074F9459-89C2-4B7D-8AB4-DCE67AE944FE";
+
+/// The scopes that a decode of an archive with the one Design stream `bytes`
+/// gives, where `types` registers its records and `owners` holds the value
+/// `n + 0.5` of the scalar owner with local ordinal `n`.
+fn decoded_scopes(
+    bytes: &[u8],
+    types: &[(&str, u32, &[u32])],
+    owners: &[u32],
+) -> Vec<DesignParameterScope> {
+    use std::io::{Cursor, Write};
+    const ENTRY: &str = "FusionAssetName[Active]/Design1/BulkStream.dat";
+    let stored = cadmpeg_container::member_options(zip::CompressionMethod::Stored);
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    crate::test_support::manifest_fixture::write_synthetic_manifests(&mut zip, stored);
+    zip.start_file(ENTRY, stored).unwrap();
+    zip.write_all(bytes).unwrap();
+    let archive = zip.finish().unwrap().into_inner();
+    let types = types
+        .iter()
+        .zip(0_u64..)
+        .map(|((guid, version, records), at)| {
+            segment_type(
+                format!("f3d:FusionAssetName[Active]/Design1/MetaStream.dat:design-type#{at}"),
+                at,
+                guid,
+                *version,
+                records.iter().copied().map(u64::from).collect(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let owners = (0_u32..)
+        .zip(owners)
+        .map(|(local_ordinal, record)| {
+            DesignParameterOwner::try_from(DesignParameterOwnerWire {
+                local_ordinal,
+                evaluated_value: cadmpeg_ir::scalar::FiniteReal::new(
+                    f64::from(local_ordinal) + 0.5,
+                )
+                .unwrap(),
+                ..parameter_owner_wire(&format!("f3d:{ENTRY}"), SCOPE, *record)
+            })
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    crate::test_support::zip_fixture::with_scan(&archive, |scan| {
+        let ctx = cadmpeg_core::decode::test_support::service_decode_context();
+        let sources = ParameterScopeSources {
+            types: &types,
+            parameter_owners: &owners,
+            ..Default::default()
+        };
+        decode_parameter_scopes(&ctx, scan, &sources)
+            .unwrap()
+            .scopes
+    })
+}
 
 /// A 604-byte version-3 scope that names the last four of its eight owners as
 /// angle and offsets. Its second connector stands at the identity.
