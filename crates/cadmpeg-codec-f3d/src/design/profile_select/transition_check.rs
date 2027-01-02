@@ -313,10 +313,7 @@ pub(super) fn of_extrude(
         profile_work: &work,
         ..resolution
     };
-    let mut stored = match operand {
-        Some(operand) => of_operand(scope, operand, sketch, selection, rings)?,
-        None => of_group(scope, sketch, selection, rings)?,
-    };
+    let mut stored = stored_rings(scope, operand, sketch, selection, rings)?;
     // An edit can draw a curve again in the other direction. The material shows
     // the side by itself.
     if let (Some(stored), ShownBy::Material) = (&mut stored, shown_by) {
@@ -348,6 +345,36 @@ pub(super) fn of_extrude(
         None if operand.is_none() && !names_curves(scope, selection) => Ok(Checked::Agrees),
         None => Ok(Checked::Assumed(shown.clone())),
     }
+}
+
+fn stored_rings(
+    scope: &DesignParameterScope,
+    operand: Option<&DesignSketchProfileOperand>,
+    sketch: &Sketch,
+    selection: &SketchCurveSelectionResolution<'_>,
+    resolution: ScopedExtrudeProfileResolution<'_>,
+) -> Result<Option<Stored>, CodecError> {
+    match operand {
+        Some(operand) => of_operand(scope, operand, sketch, selection, resolution),
+        None => of_group(scope, sketch, selection, resolution),
+    }
+}
+
+/// Whether each stored exterior ring of the Extrude names a curve that bounds
+/// regions of `sketch`.
+pub(super) fn holds_each_exterior(
+    scope: &DesignParameterScope,
+    sketch: &Sketch,
+    selection: &SketchCurveSelectionResolution<'_>,
+    resolution: ScopedExtrudeProfileResolution<'_>,
+) -> Result<bool, CodecError> {
+    let operand = scope
+        .extrude_profile()
+        .filter(|operand| operand.planar_region_selection().is_some());
+    let stored = stored_rings(scope, operand, sketch, selection, resolution)?;
+    Ok(stored.is_some_and(|stored| {
+        !stored.exteriors.is_empty() && stored.exteriors.iter().all(|ring| !ring.is_empty())
+    }))
 }
 
 pub(super) fn profile_groups<'a>(
@@ -634,9 +661,18 @@ fn compare(
             .filter(|loops| own_rings::states_loops(&closed, loops, std::slice::from_ref(sketch)));
         return Ok(Checked::Stored(loops.unwrap_or(closed)));
     }
-    let Some(mut regions) = regions else {
+    let Some(shown) = regions else {
         return Ok(Checked::Refused);
     };
+    let mut regions = Vec::with_capacity(shown.len());
+    let mut fills_hole = false;
+    for region in shown {
+        if fills_stored_hole(&region, &stored, sketch, resolution)? {
+            fills_hole = true;
+        } else {
+            regions.push(region);
+        }
+    }
     let mut lacking = Vec::new();
     for region in &stored.closed {
         match covers(&regions, region, sketch, resolution)? {
@@ -658,10 +694,11 @@ fn compare(
     }
     let named = stored.absent || adds_no_outline(&regions, &stored, sketch, resolution);
     let held = holds_outline(&regions, &stored, sketch, resolution);
-    if !(held || left_by_edits((&regions, shown_by), &stored, sketch, resolution))
+    let is_left =
+        held || !fills_hole && left_by_edits((&regions, shown_by), &stored, sketch, resolution);
+    if !is_left
         || !(named || rejoins_rings(&regions, &stored, sketch, resolution))
         || lies_on_other_sides(&regions, &stored, sketch, resolution)?
-        || fills_stored_hole(&regions, &stored, sketch, resolution)?
     {
         return Ok(Checked::Refused);
     }
@@ -1411,40 +1448,35 @@ fn lies_on_other_sides(
     Ok(other)
 }
 
-/// Whether one of `regions` lies inside a stored hole ring that bounds it whole,
-/// and no stored exterior ring picks the area inside the hole.
+/// Whether `region` lies inside a stored hole ring that bounds it whole, and no
+/// stored exterior ring picks the area inside the hole.
 fn fills_stored_hole(
-    regions: &[SketchProfileRegion],
+    region: &SketchProfileRegion,
     stored: &Stored,
     sketch: &Sketch,
     resolution: ScopedExtrudeProfileResolution<'_>,
 ) -> Result<bool, CodecError> {
-    for region in regions {
-        let is_bounded = region_curves(region, sketch).is_some_and(|curves| {
-            !curves.is_empty()
-                && curves
-                    .iter()
-                    .all(|curve| stored.bare_holes.contains_key(*curve))
-                && !stored.exteriors.iter().any(|ring| {
-                    let mut ring = ring.iter().peekable();
-                    ring.peek().is_some()
-                        && ring.all(|curve| lies_on(curve, curves.iter().copied(), resolution))
-                })
-        });
-        if !is_bounded {
-            continue;
-        }
-        let sides = polygons(region, sketch, resolution)?
-            .and_then(|polygons| area_sides(region, &polygons, sketch, resolution));
-        if sides.is_some_and(|sides| {
-            sides
+    let is_bounded = region_curves(region, sketch).is_some_and(|curves| {
+        !curves.is_empty()
+            && curves
                 .iter()
-                .all(|(curve, reversed)| stored.bare_holes.get(curve) == Some(&!*reversed))
-        }) {
-            return Ok(true);
-        }
+                .all(|curve| stored.bare_holes.contains_key(*curve))
+            && !stored.exteriors.iter().any(|ring| {
+                let mut ring = ring.iter().peekable();
+                ring.peek().is_some()
+                    && ring.all(|curve| lies_on(curve, curves.iter().copied(), resolution))
+            })
+    });
+    if !is_bounded {
+        return Ok(false);
     }
-    Ok(false)
+    let sides = polygons(region, sketch, resolution)?
+        .and_then(|polygons| area_sides(region, &polygons, sketch, resolution));
+    Ok(sides.is_some_and(|sides| {
+        sides
+            .iter()
+            .all(|(curve, reversed)| stored.bare_holes.get(curve) == Some(&!*reversed))
+    }))
 }
 
 /// Whether the stored rings name a second curve along the whole of `curve`, with
@@ -1739,6 +1771,30 @@ fn polygons(
         rings.push(polygon);
     }
     Ok(Some(rings))
+}
+
+/// Whether `left` and `right` take the same part of `sketch`.
+pub(super) fn same_regions(
+    left: &PlanarProfileRef,
+    right: &PlanarProfileRef,
+    sketch: &Sketch,
+    resolution: ScopedExtrudeProfileResolution<'_>,
+) -> Result<bool, CodecError> {
+    if left == right {
+        return Ok(true);
+    }
+    let (Some(left), Some(right)) = (given_regions(left), given_regions(right)) else {
+        return Ok(false);
+    };
+    if !same_area(&left, &right, sketch, resolution) {
+        return Ok(false);
+    }
+    for region in &right {
+        if covers(&left, region, sketch, resolution)? != Some(true) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether `left` and `right` have the same area. A boundary that is off by
