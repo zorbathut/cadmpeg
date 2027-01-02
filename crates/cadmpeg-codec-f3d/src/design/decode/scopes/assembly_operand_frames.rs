@@ -225,7 +225,7 @@ pub(super) fn exact_as_built_operand_frame(
                 let at = locator_at.checked_add(layout.construction_reference)?;
                 (
                     at.checked_add(1)?,
-                    cadmpeg_f3d_native::bytes::local_reference_target(bytes, at, layout.typed)?,
+                    cadmpeg_f3d_native::bytes::local_reference_target(bytes, at, layout.typed())?,
                 )
             };
             let (transform_at, transform) = match layout.transform {

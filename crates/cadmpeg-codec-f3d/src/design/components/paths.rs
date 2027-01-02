@@ -262,6 +262,14 @@ pub(crate) fn mark_superseded(
     }
 }
 
+/// A listed path, with its stream and its key count.
+struct PathEntry<'p> {
+    /// The one occurrence of the path, or `None` where it is ambiguous.
+    occurrence: Option<&'p OccurrenceId>,
+    path: (String, Vec<String>),
+    count: usize,
+}
+
 #[derive(Default)]
 pub(crate) struct LocalOccurrencePaths {
     paths: std::collections::HashMap<(String, Vec<String>), Option<OccurrenceId>>,
@@ -459,8 +467,8 @@ impl LocalOccurrencePaths {
     }
 
     pub(crate) fn resolve(&self, stream: &str, keys: &[String]) -> Option<(OccurrenceId, usize)> {
-        let (id, _, count) = self.longest(stream, keys)?;
-        id.cloned().map(|id| (id, count))
+        let entry = self.longest(stream, keys)?;
+        Some((entry.occurrence?.clone(), entry.count))
     }
 
     /// The occurrence that the path of a joint operand names. A definition with
@@ -472,22 +480,23 @@ impl LocalOccurrencePaths {
         stream: &str,
         keys: &[String],
     ) -> Option<(OccurrenceId, usize)> {
-        let (id, path, count) = self.longest(stream, keys)?;
-        let id = id.or_else(|| self.repeated.get(&path))?;
-        Some((id.clone(), count))
+        let entry = self.longest(stream, keys)?;
+        let id = entry
+            .occurrence
+            .or_else(|| self.repeated.get(&entry.path))?;
+        Some((id.clone(), entry.count))
     }
 
-    /// The entry of the longest listed start of `keys`, with its path and its
-    /// key count.
-    fn longest(
-        &self,
-        stream: &str,
-        keys: &[String],
-    ) -> Option<(Option<&OccurrenceId>, (String, Vec<String>), usize)> {
+    /// The entry of the longest listed start of `keys`.
+    fn longest(&self, stream: &str, keys: &[String]) -> Option<PathEntry<'_>> {
         (1..=keys.len()).rev().find_map(|count| {
             let path = (stream.to_owned(), keys[..count].to_vec());
-            let id = self.paths.get(&path)?.as_ref();
-            Some((id, path, count))
+            let occurrence = self.paths.get(&path)?.as_ref();
+            Some(PathEntry {
+                occurrence,
+                path,
+                count,
+            })
         })
     }
 }

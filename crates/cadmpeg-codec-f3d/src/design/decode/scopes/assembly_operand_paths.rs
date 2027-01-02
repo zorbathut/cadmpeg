@@ -432,7 +432,7 @@ fn exact_assembly_operand_path_envelope(
     let wide = group_layout.map_or(wide_family && registered_locator.is_some(), |layout| {
         layout.wide
     });
-    let typed = group_layout.is_some_and(|layout| layout.typed);
+    let typed = group_layout.is_some_and(RigidGroupLocatorLayout::typed);
     if let Some(layout) = group_layout {
         if bytes.get(locator_at.checked_add(layout.identity_flag)?)?
             != &u8::from(layout.transform.is_none())
@@ -533,7 +533,7 @@ fn exact_assembly_operand_path_envelope(
                 } else {
                     local_record_reference(bytes, construction_at, typed)?.0 == 0
                 }
-                || (layout.separated
+                || (layout.separated()
                     && bytes.get(locator_at.checked_add(layout.scope_backlink.checked_sub(1)?)?)
                         != Some(&0))
             {

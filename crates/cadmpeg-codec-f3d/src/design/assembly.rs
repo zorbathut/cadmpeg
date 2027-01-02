@@ -421,13 +421,23 @@ pub(crate) fn release_joint_placed(
     }
 }
 
+/// How a locator stores its references and closes its frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocatorReferences {
+    /// Version 2, with inline type GUIDs.
+    Typed,
+    /// Version 2, with plain references.
+    Plain,
+    /// A later version: plain references, and a zero byte before the scope
+    /// backlink.
+    Separated,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct RigidGroupLocatorLayout {
     pub(crate) length: usize,
-    pub(crate) typed: bool,
+    pub(crate) references: LocatorReferences,
     pub(crate) wide: bool,
-    /// Whether a zero byte stands before the scope backlink.
-    pub(crate) separated: bool,
     pub(crate) construction_reference: usize,
     pub(crate) null_construction: bool,
     pub(crate) identity_flag: usize,
@@ -447,7 +457,7 @@ impl RigidGroupLocatorLayout {
         registered: Option<(&str, u32)>,
         length: usize,
     ) -> Option<Self> {
-        Self::admit(registered, length).filter(|layout| layout.separated && !layout.wide)
+        Self::admit(registered, length).filter(|layout| layout.separated() && !layout.wide)
     }
 
     pub(crate) fn admit_assemble(registered: Option<(&str, u32)>, length: usize) -> Option<Self> {
@@ -483,7 +493,7 @@ impl RigidGroupLocatorLayout {
         let wrapper = backlink.checked_add(SHORTER)?;
         Some(Self {
             length: self.length.checked_sub(wrapper)?,
-            typed: false,
+            references: LocatorReferences::Plain,
             identity_flag: self.identity_flag.checked_sub(construction)?,
             transform: match self.transform {
                 Some(transform) => Some(transform.checked_sub(construction)?),
@@ -641,9 +651,12 @@ impl RigidGroupLocatorLayout {
         };
         Some(Self {
             length,
-            typed,
+            references: match version {
+                2 if typed => LocatorReferences::Typed,
+                2 => LocatorReferences::Plain,
+                _ => LocatorReferences::Separated,
+            },
             wide: version == 5,
-            separated: version != 2,
             null_construction: construction_reference.is_none(),
             construction_reference: construction_reference.unwrap_or(if version == 5 {
                 wide::NONZERO_RECORD_REFERENCE
@@ -659,8 +672,16 @@ impl RigidGroupLocatorLayout {
         })
     }
 
+    pub(crate) fn typed(self) -> bool {
+        self.references == LocatorReferences::Typed
+    }
+
+    pub(crate) fn separated(self) -> bool {
+        self.references == LocatorReferences::Separated
+    }
+
     pub(crate) fn reference_stride(self) -> usize {
-        if self.typed {
+        if self.typed() {
             cadmpeg_f3d_native::bytes::TYPED_LOCAL_REFERENCE_LEN
         } else {
             11
