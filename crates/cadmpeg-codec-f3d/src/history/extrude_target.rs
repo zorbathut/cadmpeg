@@ -21,7 +21,8 @@ use cadmpeg_ir::transform::Transform;
 
 use super::extrude_face_offset::along_face;
 use super::face_operand_history::{FaceNames, OwnNameFace};
-use super::face_recipe::{own_name::named_faces, FaceRecipeIndex, MAX_FACE_RECIPE_MATCH_WORK};
+use super::face_recipe::own_name::{faces_that_share_every_name, named_faces};
+use super::face_recipe::{FaceRecipeIndex, MAX_FACE_RECIPE_MATCH_WORK};
 use super::topology_rows::FacePlanes;
 use crate::design::decode::operands::limit_places::LimitPlaces;
 use crate::design::extrude_travel::{TravelEnd, TravelSides, TravelStart};
@@ -31,6 +32,8 @@ use crate::design::scope_members::{OperandPlaces, Operands};
 use cadmpeg_f3d_native::history_records::{
     AsmDeltaState, AsmHistoricalPlane, AsmHistoricalTopology, AsmHistory,
 };
+use cadmpeg_f3d_native::records::feature::extrude::DesignExtrudePrologue;
+use cadmpeg_f3d_native::records::feature::scope::DesignParameterScope;
 use cadmpeg_f3d_native::records::feature::scope_layout::sole;
 use cadmpeg_f3d_native::records::topology::{
     construction::DesignConstructionOperandGroup, face::DesignFaceOperand,
@@ -736,6 +739,14 @@ fn eval_candidate_inner(
         )));
         Some(slot)
     });
+    let selected = selected.or_else(|| {
+        let frame = sketch.filter(|_| named.is_empty())?;
+        let travel = travel.sweep(&placed_frame(&ctx.extrusions[candidate.ext_idx], frame)?)?;
+        let ends = (candidate.offset?, tolerances);
+        let slot = target_by_names_alone((scope, operand), before, travel, ends, &mut losses)?;
+        losses.push(assumed(&format!("preceding face {slot}")));
+        Some(slot)
+    });
     if let Some(slot) = selected {
         return Ok(Some(CandidateEval {
             operand_idx,
@@ -1064,6 +1075,14 @@ fn reconciled(
         )));
         Some(slot)
     });
+    let selected = selected.or_else(|| {
+        let frame = sketch.filter(|_| named.is_empty())?;
+        let travel = travel.sweep(&placed_frame(extrusion, frame)?)?;
+        let ends = ((*offset)?, tolerances);
+        let slot = target_by_names_alone((scope, operand), &before, travel, ends, losses)?;
+        losses.push(assumed(&format!("preceding face {slot}")));
+        Some(slot)
+    });
     if let Some(slot) = selected {
         operand.resolved_face_slots = vec![slot];
         operand.resolved_active_face = None;
@@ -1085,6 +1104,49 @@ fn reconciled(
         group: native.clone(),
         face: None,
     }))
+}
+
+/// The target that the names of the first prefix operand of the recipe of
+/// `operand` give where the nodes of this recipe do not read. The faces of
+/// `before` that repeat a name in full repeat every name together and lie in
+/// one plane. The travel, a direction from a start, crosses this plane, and the
+/// plane at the offset from it is not the start plane. Several such faces give
+/// one end where the target alone ends the travel, without the faces that
+/// adjoin it.
+fn target_by_names_alone(
+    (scope, operand): (&DesignParameterScope, &DesignFaceOperand),
+    before: &AsmHistoricalTopology,
+    (sweep, start): (Vector3, Option<Point3>),
+    (offset, tolerances): (f64, (f64, f64)),
+    losses: &mut Vec<LossNote>,
+) -> Option<i64> {
+    let work = WorkBudget::new(MAX_FACE_RECIPE_MATCH_WORK);
+    let faces = match faces_that_share_every_name(operand, before, &work) {
+        Ok(faces) => faces.into_iter().collect::<Vec<_>>(),
+        Err(BudgetExhausted) => {
+            losses.push(super::deleted_named_face::work_exceeded(operand));
+            return None;
+        }
+    };
+    let first = faces.first().copied()?;
+    let (linear, angular) = tolerances;
+    let plane = exact_plane(before, first)?;
+    let (_, normal) = plane.point_normal()?;
+    let crosses = Vector3::from(normal).dot(sweep).abs() > angular.sin();
+    let moved = along_face(before, first, offset, sweep, angular);
+    let end = plane.origin.translated(sweep, moved);
+    let starts_there = start.is_some_and(|start| {
+        aligned(plane.normal, sweep, angular) && end.vector_from(start).dot(sweep).abs() <= linear
+    });
+    let ends_alone = scope
+        .extrude_prologue()
+        .and_then(DesignExtrudePrologue::direction_face_extend_values)
+        .is_none_or(|[_, extend]| extend == shown_end::SELECTED_FACE);
+    (crosses
+        && !starts_there
+        && (ends_alone || faces.len() == 1)
+        && share_plane(&faces, before, tolerances))
+    .then_some(first)
 }
 
 fn equal_target(

@@ -437,6 +437,28 @@ pub(in crate::history) fn faces_with_full_name(
     )
 }
 
+/// The faces of `topology` that repeat in full a name of the first prefix
+/// operand of `operand`, where these faces repeat every such name together.
+/// The nodes of the recipe need not read.
+pub(in crate::history) fn faces_that_share_every_name(
+    operand: &DesignFaceOperand,
+    topology: &AsmHistoricalTopology,
+    work: &WorkBudget,
+) -> Result<BTreeSet<i64>, BudgetExhausted> {
+    let Some(references) = own_references(operand) else {
+        return Ok(BTreeSet::new());
+    };
+    let names = own_names(&references);
+    let faces = topology.faces.iter().copied().collect();
+    let carried = carried_names(&faces, &names, topology, work)?;
+    let repeated = carried.values().flatten().collect::<BTreeSet<_>>().len();
+    Ok(if repeated == names.len() {
+        carried.into_keys().collect()
+    } else {
+        BTreeSet::new()
+    })
+}
+
 /// The faces of `topology` that repeat in full every name of the first prefix
 /// operand of `operand`.
 pub(in crate::history) fn faces_with_every_name(

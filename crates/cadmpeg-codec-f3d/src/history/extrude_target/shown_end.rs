@@ -30,7 +30,7 @@ use cadmpeg_ir::scalar::FinitePoint3;
 
 /// The face-extend option that ends an Extrude at the selected face alone,
 /// extended past its bounds.
-const SELECTED_FACE: u32 = 1;
+pub(super) const SELECTED_FACE: u32 = 1;
 
 pub(crate) struct Inputs<'a> {
     pub(crate) sketches: &'a [Sketch],

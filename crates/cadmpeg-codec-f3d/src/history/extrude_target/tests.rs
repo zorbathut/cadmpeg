@@ -16,7 +16,6 @@ use cadmpeg_f3d_native::history_records::{
 };
 use cadmpeg_f3d_native::records::dimensions::DesignRecipeReference;
 use cadmpeg_f3d_native::records::feature::extrude::DesignExtrudeOperation;
-use cadmpeg_f3d_native::records::feature::scope::DesignParameterScope;
 use cadmpeg_ir::design::ids::SketchId;
 
 mod across_travel;
@@ -564,4 +563,89 @@ fn share_plane_rejects_planes_tilted_beyond_angular_tolerance() {
         });
     }
     assert!(!share_plane(&[1, 2], &topology, (1.0e-8, 1.0e-10)));
+}
+
+/// The Extrude of [`fixture`], whose target has the names `2` of the Design
+/// reference 305 and `4` of the Design reference 306. The nodes of its recipe do
+/// not read, and no stored plane shows the end. `carried` gives the faces that
+/// repeat these names.
+fn named_target(
+    carried: [&[i64]; 2],
+    move_faces: impl FnOnce(&mut AsmHistoricalTopology),
+) -> (Target, Vec<i64>, Vec<LossNote>) {
+    run_configured(true, 30.0, None, |_, operand, before| {
+        let mut prefix = vec![0; 10];
+        for value in [1_u32, 3, 4] {
+            prefix.extend_from_slice(&value.to_le_bytes());
+        }
+        operand.recipe_prefix_bytes = prefix.into();
+        let mut first = operand.recipe_references[0].clone();
+        first.operand_offset = Some(18);
+        let second = DesignRecipeReference {
+            token: "4".into(),
+            token_offset: 12,
+            design_reference: 306,
+            design_reference_offset: 20,
+            ..first.clone()
+        };
+        operand.recipe_references = vec![first, second];
+        // The tags of a state stand in the order of their faces.
+        for face in [3484, 3486] {
+            for (faces, name, reference) in [(carried[0], "2", 305), (carried[1], "4", 306)] {
+                if faces.contains(&face) {
+                    let tag = crate::test_support::history::face_name_tag(face, name, &[reference]);
+                    before.persistent_subentity_tags.push(tag);
+                }
+            }
+        }
+        move_faces(before);
+    })
+}
+
+#[test]
+fn the_names_give_the_target_of_a_recipe_whose_nodes_do_not_read() {
+    let names: [[&[i64]; 2]; 3] = [
+        [&[3484], &[3484]],
+        [&[3484, 3486], &[3484, 3486]],
+        [&[3484], &[3486]],
+    ];
+    for carried in names {
+        let (target, slots, losses) = named_target(carried, |_| {});
+        assert_eq!(target.face, Some((6, 3484)), "{carried:?}");
+        assert_eq!(slots, [3484]);
+        let [loss] = losses.as_slice() else {
+            panic!("one loss: {losses:?}")
+        };
+        assert_eq!(
+            loss.code.local_code(),
+            "feature.face-recipe-own-name-assumed"
+        );
+    }
+}
+
+#[test]
+fn names_that_give_no_single_plane_across_the_travel_give_no_target() {
+    type Move = fn(&mut AsmHistoricalTopology);
+    let both: [&[i64]; 2] = [&[3484], &[3486]];
+    let cases: [(&str, [&[i64]; 2], Move); 4] = [
+        ("a name that no face carries", [&[3484], &[]], |_| {}),
+        ("two planes", both, |before| {
+            plane_of(before, 3486).origin.z = 24.0;
+        }),
+        ("the start plane at the offset", both, |before| {
+            for face in [3484, 3486] {
+                plane_of(before, face).origin.z = 9.0;
+            }
+        }),
+        ("planes along the travel", both, |before| {
+            for face in [3484, 3486] {
+                plane_of(before, face).normal = Vector3::new(1.0, 0.0, 0.0);
+            }
+        }),
+    ];
+    for (case, carried, move_faces) in cases {
+        let (target, slots, _) = named_target(carried, move_faces);
+        assert_eq!(target.face, None, "{case}");
+        assert!(slots.is_empty(), "{case}");
+    }
 }
